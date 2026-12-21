@@ -1,0 +1,17 @@
+{
+  "name": "Polvareda",
+  "short_name": "Polvareda",
+  "description": "Carreras de derrapes con vista aérea. Online entre teléfonos.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#20222c",
+  "theme_color": "#20222c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Polvareda</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#20222c">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--acc:#ff6a1a;--acc2:#ffb800;--panel:rgba(28,30,40,.88);--card:#20222d;--card2:#2c2f3d;--ink:#fff;--muted:rgba(255,255,255,.72)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#2b2e3a;color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#c{display:block;position:fixed;inset:0;width:100%;height:100%}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.hidden{display:none!important}
+h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spacing:.3px;margin:0}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none}
+#nitro{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:6px}
+#nitro i{font-style:normal;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--panel);font-weight:800}
+.seg{width:46px;height:18px;clip-path:polygon(10% 0,100% 0,90% 100%,0 100%);background:rgba(255,255,255,.35);position:relative;overflow:hidden}
+.seg b{position:absolute;inset:0;width:0;background:#ff3d1a}
+.seg.full b{background:var(--acc2)}
+#pauseBtn{position:absolute;left:12px;top:56px;width:44px;height:44px;border-radius:10px;background:var(--panel);pointer-events:auto;font-weight:800;font-size:18px}
+#info{position:absolute;right:12px;top:12px;display:flex;gap:8px;align-items:stretch}
+#tl{background:var(--panel);border-radius:10px;padding:6px 12px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+#tl small{display:block;font-size:13px;opacity:.8;font-weight:500}
+#pos{background:var(--acc);border-radius:10px;min-width:64px;display:grid;place-items:center;font-family:"Lilita One";font-size:36px;line-height:1;padding:4px 10px}
+#pos sup{font-size:16px}
+#band{position:fixed;left:0;right:0;top:34%;background:rgba(20,22,30,.78);text-align:center;padding:10px 0;font-family:"Lilita One";font-size:clamp(36px,9vw,64px);pointer-events:none}
+#band small{display:block;font:700 15px Rubik;opacity:.8}
+
+/* Controles táctiles */
+#touch{position:fixed;inset:auto 0 0 0;height:46%;pointer-events:none}
+.tb{position:absolute;bottom:16px;width:min(26vw,130px);height:min(26vw,130px);border-radius:22px;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);pointer-events:auto;display:grid;place-items:center;font-size:44px;font-weight:800;touch-action:none}
+.tb.on{background:rgba(255,255,255,.42)}
+#bl{left:14px}#br{right:14px}
+.nb{position:absolute;bottom:calc(min(26vw,130px) + 30px);width:64px;height:64px;border-radius:50%;background:rgba(255,106,26,.25);border:2px solid rgba(255,184,0,.6);pointer-events:auto;font-weight:800;font-size:22px;touch-action:none}
+.nb.ready{background:var(--acc);box-shadow:0 0 18px var(--acc2)}
+#nl{left:28px}#nr{right:28px}
+@media (hover:hover) and (pointer:fine){#touch{opacity:.55}}
+
+/* Barra superior de recursos */
+#bar{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;padding:10px 12px;align-items:center;flex-wrap:wrap;z-index:5}
+.pill{display:flex;align-items:center;gap:6px;background:var(--panel);border-radius:999px;padding:5px 12px 5px 6px;font-weight:800;font-variant-numeric:tabular-nums}
+.pill small{font-weight:500;color:var(--muted);font-size:13px}
+.ico{width:26px;height:26px;flex:none}
+#bar .sp{flex:1}
+
+/* Pantallas */
+.screen{position:fixed;inset:0;overflow:auto;padding:64px 12px 16px}
+#home{display:grid;grid-template-rows:1fr auto;gap:12px}
+#homeTop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+#logo{font-family:"Lilita One";font-size:clamp(40px,10vw,68px);line-height:1;color:var(--acc);text-shadow:0 4px 0 #b8400a}
+#logo span{color:var(--acc2);text-shadow:0 4px 0 #b37a00}
+#carTag{background:var(--panel);border-radius:14px;padding:8px 14px;text-align:right}
+#carTag b{display:block;font-size:20px}
+#carTag small{color:var(--muted)}
+#homeBottom{display:grid;gap:10px;width:min(820px,100%);margin:0 auto}
+.tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tr{background:var(--card2);border-radius:14px;padding:6px 8px;text-align:left;border:3px solid transparent;display:flex;gap:8px;align-items:center}
+.tr[aria-pressed=true]{border-color:var(--acc)}
+.tr svg{width:64px;height:48px;flex:none;border-radius:8px}
+.tr b{display:block}
+.tr small{color:var(--muted);font-size:13px}
+.actions{display:grid;grid-template-columns:auto auto 1fr;gap:8px}
+#online .field{display:flex;gap:8px;margin-top:12px;align-items:center}
+#online input{flex:1;min-width:0;padding:12px;border-radius:12px;border:2px solid #454a5e;background:var(--card2);color:inherit;font:inherit;font-weight:700}
+#codeIn{text-transform:uppercase;letter-spacing:4px;text-align:center}
+#online .field button{padding:12px 16px;border-radius:12px;background:#3a3d4d;font-weight:800;min-height:48px}
+#roomCode{font-family:"Lilita One";font-size:40px;letter-spacing:6px;color:var(--acc2)}
+#plist{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px}
+#plist li{background:var(--card2);border-radius:12px;padding:8px 12px;display:flex;gap:10px;align-items:center;font-weight:700}
+#plist li i{width:16px;height:16px;border-radius:50%;flex:none}
+#plist li small{color:var(--muted);font-weight:500;margin-left:auto}
+.go{padding:14px;border-radius:16px;background:var(--acc);font-family:"Lilita One";font-size:28px;box-shadow:0 5px 0 #b8400a}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 #b8400a}
+.sec{padding:14px 18px;border-radius:16px;background:#3a3d4d;font-weight:800;box-shadow:0 5px 0 #23252f}
+.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.slot{background:var(--card2);border-radius:14px;padding:6px 4px 8px;display:grid;justify-items:center;gap:2px;min-height:96px;font-size:13px;font-weight:700}
+.slot.empty{color:var(--muted);font-weight:500;place-content:center;border:2px dashed #454a5e;background:transparent}
+.slot.ready{box-shadow:0 0 0 3px var(--acc2) inset}
+.slot svg{width:58px;height:46px}
+.slot .t{font-variant-numeric:tabular-nums}
+
+.modal{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(15,16,22,.7);z-index:10;overflow:auto}
+.card{width:min(560px,100%);background:var(--card);border-radius:22px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.card h2{font-size:34px;line-height:1.1}
+.row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.row button{flex:1;padding:14px;border-radius:14px;background:#3a3d4d;font-weight:800;min-height:48px}
+.row button.pri{background:var(--acc)}
+.muted{color:var(--muted)}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+td{padding:9px 6px;border-bottom:1px solid #353848}
+tr.me td{color:var(--acc2);font-weight:800}
+td:last-child{text-align:right}
+.rewards{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.rw{background:var(--card2);border-radius:12px;padding:8px 12px;display:flex;gap:8px;align-items:center;font-weight:800}
+.rw .ico{width:28px;height:28px}
+.chestBig{display:grid;place-items:center;margin:8px 0}
+.chestBig svg{width:150px;height:120px}
+.pop{animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+.shake{animation:shake .6s ease-in-out infinite}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+
+/* Garaje */
+#garage{display:grid;grid-template-rows:auto 1fr auto;gap:10px}
+#gHead{display:flex;align-items:center;gap:10px}
+#gHead h1{font-size:34px}
+#gBack{padding:10px 16px;border-radius:12px;background:var(--panel);font-weight:800}
+#carList{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.ci{flex:none;width:116px;scroll-snap-align:start;background:var(--panel);border-radius:14px;padding:4px 4px 8px;text-align:center;border:3px solid transparent;font-size:13px;font-weight:700;position:relative}
+.ci[aria-pressed=true]{border-color:var(--acc)}
+.ci img{width:100%;height:auto;display:block}
+.ci.locked img{filter:grayscale(1) brightness(.6)}
+.ci .tag{position:absolute;top:6px;right:6px;background:var(--acc2);color:#222;border-radius:6px;padding:0 6px;font-size:12px}
+#gPanel{background:var(--panel);border-radius:18px;padding:14px;width:min(820px,100%);margin:0 auto;display:grid;gap:10px}
+#gTitle{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+#gTitle b{font-family:"Lilita One";font-size:30px;font-weight:400}
+.parts{display:grid;gap:6px}
+.part{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:10px;align-items:center}
+.bar{height:12px;border-radius:6px;background:#3a3d4d;overflow:hidden;display:flex}
+.bar i{display:block;height:100%;background:#e9e6dc}
+.bar i+i{background:var(--acc2)}
+.lv{display:flex;gap:3px;margin-top:3px}
+.lv span{width:14px;height:5px;border-radius:2px;background:#454a5e}
+.lv span.on{background:var(--acc2)}
+.up{padding:8px 12px;border-radius:10px;background:#2f8f4e;font-weight:800;min-width:96px;min-height:40px;display:flex;align-items:center;gap:4px;justify-content:center}
+.up .ico{width:18px;height:18px}
+.paints{display:flex;gap:8px;flex-wrap:wrap}
+.pt{width:40px;height:40px;border-radius:10px;border:3px solid transparent;position:relative}
+.pt[aria-pressed=true]{border-color:#fff}
+.pt.lock::after{content:"150";position:absolute;inset:auto 0 -2px 0;font-size:10px;font-weight:800;background:rgba(0,0,0,.6);border-radius:0 0 8px 8px}
+#gAct{display:flex;gap:10px;flex-wrap:wrap}
+#gAct button{flex:1;min-height:52px;border-radius:14px;font-weight:800}
+.prog{height:10px;border-radius:5px;background:#3a3d4d;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--acc2)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel);padding:10px 18px;border-radius:12px;font-weight:700;z-index:20;pointer-events:none}
+@media(max-width:560px){.part{grid-template-columns:6.2em minmax(0,1fr) auto}.up{min-width:84px}}
+@media(prefers-reduced-motion:reduce){.pop,.shake{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="bar" class="hidden">
+  <div class="pill" title="Liga y trofeos"><svg class="ico" viewBox="0 0 24 24"><path d="M6 3h12v3a6 6 0 0 1-12 0z" fill="#ffb800"/><path d="M4 4h3v2a3 3 0 0 1-3-2zm16 0h-3v2a3 3 0 0 0 3-2z" fill="#ffb800"/><rect x="10" y="11" width="4" height="5" fill="#e08e00"/><rect x="7" y="16" width="10" height="4" rx="1" fill="#8a5a3a"/></svg><span id="trophies">0</span><small id="league">Principiante</small></div>
+  <div class="sp"></div>
+  <div class="pill" title="Monedas"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffb800"/><circle cx="12" cy="12" r="6" fill="#ffd34d"/><rect x="11" y="8" width="2" height="8" fill="#e08e00"/></svg><span id="coins">0</span></div>
+  <div class="pill" title="Llaves"><svg class="ico" viewBox="0 0 24 24"><circle cx="8" cy="12" r="5" fill="none" stroke="#7fd6ff" stroke-width="3"/><path d="M12 11h9v3h-2v3h-3v-3h-4z" fill="#7fd6ff"/></svg><span id="keys">0</span><small id="keyTimer"></small></div>
+</div>
+
+<div id="home" class="screen hidden">
+  <div id="homeTop">
+    <div id="logo">Polva<span>reda</span></div>
+    <button id="carTag" aria-label="Abrir el garaje"><small>Tu coche</small><b id="carName">Chispa</b><small id="carInspo"></small></button>
+  </div>
+  <div id="homeBottom">
+    <div class="tracks" id="tracks"></div>
+    <div class="actions"><button class="sec" id="toGarage">Garaje</button><button class="sec" id="toOnline">Online</button><button class="go" id="play">¡A correr!</button></div>
+    <div class="slots" id="slots"></div>
+  </div>
+</div>
+
+<div id="garage" class="screen hidden">
+  <div id="gHead"><button id="gBack">◀ Volver</button><h1>Garaje</h1></div>
+  <div></div>
+  <div style="display:grid;gap:10px">
+    <div id="carList"></div>
+    <div id="gPanel">
+      <div id="gTitle"><b id="gName"></b><span class="muted" id="gInspo"></span></div>
+      <div class="parts" id="gParts"></div>
+      <div class="paints" id="gPaints"></div>
+      <div id="gAct"></div>
+    </div>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="nitro"><i>N</i><div class="seg"><b></b></div><div class="seg"><b></b></div><div class="seg"><b></b></div></div>
+  <button id="pauseBtn" aria-label="Pausa">II</button>
+  <div id="info"><div id="tl"><span id="time">00:00.00</span><small id="lap">Vuelta 1/3</small></div><div id="pos">4<sup>º</sup></div></div>
+</div>
+<div id="band" class="hidden"></div>
+<div id="touch" class="hidden">
+  <button class="nb" id="nl" aria-label="Nitro">N</button>
+  <button class="nb" id="nr" aria-label="Nitro">N</button>
+  <button class="tb" id="bl" aria-label="Izquierda">◀</button>
+  <button class="tb" id="br" aria-label="Derecha">▶</button>
+</div>
+
+<div id="pause" class="modal hidden">
+  <div class="card" style="max-width:420px">
+    <h2>Pausa</h2>
+    <p class="muted">Si sales ahora, la carrera no cuenta.</p>
+    <div class="row"><button class="pri" id="resume">Continuar</button></div>
+    <div class="row"><button id="restart">Reiniciar</button><button id="quit">Salir</button></div>
+  </div>
+</div>
+
+<div id="results" class="modal hidden">
+  <div class="card">
+    <h2 id="resTitle">Resultados</h2>
+    <div class="muted" id="rec"></div>
+    <table id="resTable"></table>
+    <div class="rewards" id="resRewards"></div>
+    <div class="row"><button class="pri" id="resOk">Continuar</button><button id="again">Otra carrera</button></div>
+  </div>
+</div>
+
+<div id="chestModal" class="modal hidden">
+  <div class="card" style="max-width:440px;text-align:center">
+    <h2 id="chTitle"></h2>
+    <div class="chestBig" id="chArt"></div>
+    <div class="muted" id="chInfo"></div>
+    <div class="rewards" id="chLoot" style="justify-content:center"></div>
+    <div class="row" id="chBtns"></div>
+  </div>
+</div>
+<div id="online" class="modal hidden">
+  <div class="card" style="max-width:460px">
+    <h2>Jugar online</h2>
+    <p class="muted" id="onStatus">Cada uno con su teléfono, hasta 4 jugadores.</p>
+    <div id="onJoin">
+      <div class="field"><input id="nick" maxlength="12" placeholder="Tu nombre" aria-label="Tu nombre"></div>
+      <div class="row"><button class="pri" id="mkRoom">Crear sala</button></div>
+      <div class="field"><input id="codeIn" maxlength="4" placeholder="CÓDIGO" aria-label="Código de sala" autocomplete="off"><button id="joinRoom">Unirse</button></div>
+    </div>
+    <div id="onRoom" class="hidden">
+      <div>Sala <span id="roomCode"></span></div>
+      <div class="muted">Pasa este código a tus amigos.</div>
+      <ul id="plist"></ul>
+      <div class="muted" id="onTrack" style="margin-top:10px"></div>
+      <div class="row"><button class="pri" id="startOnline">Empezar carrera</button></div>
+    </div>
+    <div class="row"><button id="onClose">Salir</button></div>
+  </div>
+</div>
+<div id="toast" class="hidden"></div>
+
+<script src="three.min.js"></script>
+<script src="sim.js"></script>
+<script src="peerjs.min.js"></script>
+<script src="netroom.js"></script>
+<script src="cars.js"></script>
+<script>
+{
+const S = window.Sim, CFG = S.CFG, CARS = window.Cars.CARS, PAINTS = window.Cars.PAINTS;
+const $ = id => document.getElementById(id);
+const byId = id => CARS.find(c => c.id === id) || CARS[0];
+function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return String(m).padStart(2, '0') + ':' + s.toFixed(2).padStart(5, '0'); }
+function dur(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); if (s >= 3600) return Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm'; if (s >= 60) return Math.floor(s / 60) + 'm ' + (s % 60) + 's'; return s + 's'; }
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.add('hidden'), 2200); }
+const ICO = {
+  coin: '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffb800"/><circle cx="12" cy="12" r="6" fill="#ffd34d"/><rect x="11" y="8" width="2" height="8" fill="#e08e00"/></svg>',
+  key: '<svg class="ico" viewBox="0 0 24 24"><circle cx="8" cy="12" r="5" fill="none" stroke="#7fd6ff" stroke-width="3"/><path d="M12 11h9v3h-2v3h-3v-3h-4z" fill="#7fd6ff"/></svg>',
+  trophy: '<svg class="ico" viewBox="0 0 24 24"><path d="M6 3h12v3a6 6 0 0 1-12 0z" fill="#ffb800"/><rect x="10" y="11" width="4" height="5" fill="#e08e00"/><rect x="7" y="16" width="10" height="4" rx="1" fill="#8a5a3a"/></svg>',
+  piece: '<svg class="ico" viewBox="0 0 24 24"><path d="M4 4h7v3a2 2 0 1 0 4 0V4h5v16H4z" fill="#b48cff"/></svg>',
+};
+
+// ---------- Reglas del juego (economía) ----------
+const LEAGUES = [
+  { n: 'Principiante', t: 0, bonus: 0, skill: 0 }, { n: 'Bronce', t: 150, bonus: 6, skill: 0.005 }, { n: 'Plata', t: 400, bonus: 12, skill: 0.01 },
+  { n: 'Oro', t: 800, bonus: 20, skill: 0.015 }, { n: 'Leyenda', t: 1400, bonus: 30, skill: 0.02 },
+];
+const CHESTS = {
+  madera: { n: 'Cofre de madera', time: 5 * 60e3, keys: 1, coins: [60, 120], pieces: 6, keysIn: 0, wood: '#a86a3c', band: '#6e4422' },
+  plata: { n: 'Cofre de plata', time: 30 * 60e3, keys: 3, coins: [200, 350], pieces: 15, keysIn: 1, wood: '#8c95ad', band: '#e8ecf5' },
+  oro: { n: 'Cofre de oro', time: 2 * 3600e3, keys: 6, coins: [600, 900], pieces: 35, keysIn: 2, wood: '#d99a12', band: '#fff0a0' },
+};
+const PART_NAMES = ['Motor', 'Turbo', 'Dirección', 'Nitro', 'Neumáticos'];
+const STAT_NAMES = window.Cars.STAT_NAMES;
+const UP_STEP = 4, UP_MAX = 5, UP_COST = [120, 250, 450, 750, 1200];
+const PAINT_COST = 150, FREE_KEY_MS = 3 * 3600e3, FREE_KEY_CAP = 5;
+const COINS_POS = [150, 90, 55, 30], TROPHY_POS = [30, 18, 5, -10];
+const piecesNeeded = car => Math.max(10, Math.round(car.price / 150));
+const upCost = (car, lv) => Math.round(UP_COST[lv] * (1 + car.price / 8000) / 5) * 5;
+const league = t => { let i = 0; LEAGUES.forEach((l, k) => { if (t >= l.t) i = k; }); return i; };
+function effStats(carId) { const car = byId(carId), o = save.owned[carId] || { up: [0, 0, 0, 0, 0] }; return car.stats.map((v, i) => v + (o.up[i] || 0) * UP_STEP); }
+
+// ---------- Guardado ----------
+// Se guarda en este navegador y, si estás identificado en Claude, también en tu cuenta (sirve entre dispositivos).
+const LS = 'polvareda.save.v1';
+function fresh() {
+  return { v: 1, t: 0, coins: 300, keys: 3, trophies: 0, sel: 'chispa', track: 0, owned: { chispa: { up: [0, 0, 0, 0, 0], paint: -1, paints: [] } },
+    pieces: {}, chests: [null, null, null, null], best: {}, races: 0, wins: 0, lastKey: Date.now() };
+}
+function migrate(d) {
+  const f = fresh(); if (!d || typeof d !== 'object') return f;
+  const o = Object.assign(f, d);
+  if (!o.owned || !Object.keys(o.owned).length) o.owned = fresh().owned;
+  for (const k in o.owned) { const c = o.owned[k]; c.up = Array.isArray(c.up) ? c.up.slice(0, 5).concat([0, 0, 0, 0, 0]).slice(0, 5) : [0, 0, 0, 0, 0]; if (typeof c.paint !== 'number') c.paint = -1; if (!Array.isArray(c.paints)) c.paints = []; }
+  if (!o.owned[o.sel]) o.sel = Object.keys(o.owned)[0];
+  if (!Array.isArray(o.chests) || o.chests.length !== 4) o.chests = [null, null, null, null];
+  if (typeof o.track !== 'number' || !S.TRACKS[o.track]) o.track = 0;
+  return o;
+}
+let save;
+try { save = migrate(JSON.parse(localStorage.getItem(LS) || 'null')); } catch (e) { save = fresh(); }
+try { const old = JSON.parse(localStorage.getItem('polvareda.best') || 'null'); if (old && !Object.keys(save.best).length) save.best = old; } catch (e) {}
+const remote = { ref: null, ready: false, timer: 0 };
+function persist() {
+  save.t = Date.now();
+  try { localStorage.setItem(LS, JSON.stringify(save)); } catch (e) {}
+  if (remote.ready && remote.ref) { clearTimeout(remote.timer); remote.timer = setTimeout(() => remote.ref.set(JSON.parse(JSON.stringify(save))).catch(() => {}), 1200); }
+}
+async function connectCloud() {
+  try {
+    const use = window.claude && window.claude.use; if (!use) return;
+    const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]); if (!db || !user) return;
+    const id = await user.id(); if (!id) return;
+    const ref = db.doc('data/users/' + id + '/save');
+    const snap = await ref.get();
+    if (snap.metadata && snap.metadata.fromCache) return; // sin respuesta real del servidor: no tocar nada
+    remote.ref = ref;
+    if (snap.exists) { const r = snap.data(); if ((r.t || 0) > (save.t || 0)) { save = migrate(JSON.parse(JSON.stringify(r))); try { localStorage.setItem(LS, JSON.stringify(save)); } catch (e) {} refreshUI(); toast('Partida cargada de tu cuenta'); } }
+    remote.ready = true;
+    if (!snap.exists || (snap.data().t || 0) < (save.t || 0)) persist();
+  } catch (e) { /* sin nube: se queda en este navegador */ }
+}
+
+// Llave gratis cada 3 horas (hasta 5 acumuladas)
+function tickFreeKeys() {
+  const now = Date.now();
+  if (save.keys >= FREE_KEY_CAP) { save.lastKey = now; return; }
+  const n = Math.floor((now - save.lastKey) / FREE_KEY_MS);
+  if (n > 0) { save.keys = Math.min(FREE_KEY_CAP, save.keys + n); save.lastKey += n * FREE_KEY_MS; persist(); }
+}
+
+// ---------- Renderizado ----------
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+let scene, camera, sun, world = null, show = null;
+const THEMES = {
+  meadow: { ground: 0x8ccf5a, shoulder: 0xd8b98c, road: 0x3c4050, wallA: 0x9a6a44, wallB: 0x7a5234, leaf: [0x4f9a3a, 0x3d8030, 0x63aa42], trunk: 0x7a5234, rock: 0xbab4cc, smokeOff: 0xb7905e, bg: 0x8ccf5a },
+  desert: { ground: 0xefb699, shoulder: 0xe4a582, road: 0x3e4253, wallA: 0xe0353b, wallB: 0xf6f2ea, leaf: [0x5c9e4a, 0x4b8a3c, 0x6fb055], trunk: 0x9a6a44, rock: 0xe39a80, smokeOff: 0xf0c9ad, bg: 0xefb699 },
+};
+function lambert(c, flat) { return flat ? new THREE.MeshPhongMaterial({ color: c, flatShading: true, shininess: 0, specular: 0x000000 }) : new THREE.MeshLambertMaterial({ color: c }); }
+function carColor(id) { const o = save.owned[id]; const car = byId(id); return o && o.paint >= 0 ? PAINTS[o.paint] : car.color; }
+
+function ribbon(T, a, b, y, color) {
+  const N = T.N, pos = new Float32Array(N * 6), idx = [];
+  for (let i = 0; i < N; i++) {
+    pos.set([T.x[i] + T.nx[i] * a, y, T.z[i] + T.nz[i] * a, T.x[i] + T.nx[i] * b, y, T.z[i] + T.nz[i] * b], i * 6);
+    const j = (i + 1) % N; idx.push(i * 2, i * 2 + 1, j * 2, i * 2 + 1, j * 2 + 1, j * 2);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })); m.receiveShadow = true; return m;
+}
+
+function scatter(T, theme, r, group) {
+  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  for (let i = 0; i < T.N; i++) { minX = Math.min(minX, T.x[i]); maxX = Math.max(maxX, T.x[i]); minZ = Math.min(minZ, T.z[i]); maxZ = Math.max(maxZ, T.z[i]); }
+  const pad = 45, spots = [];
+  for (let k = 0; k < 900 && spots.length < 260; k++) {
+    const x = minX - pad + r() * (maxX - minX + pad * 2), z = minZ - pad + r() * (maxZ - minZ + pad * 2);
+    const n = S.nearest(T, x, z, -1); if (n.d < T.wall + 3) continue;
+    if (spots.some(s => (s[0] - x) ** 2 + (s[1] - z) ** 2 < 16)) continue;
+    spots.push([x, z]);
+  }
+  const desert = theme === THEMES.desert, d = new THREE.Object3D();
+  const trees = spots.filter((s, i) => i % 3 !== 0), rocks = spots.filter((s, i) => i % 3 === 0);
+  if (!desert) {
+    const leaf = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 4.6, 7), lambert(0xffffff, true), trees.length);
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.38, 1.4, 6), lambert(theme.trunk, true), trees.length);
+    trees.forEach((s, i) => {
+      const k = 0.7 + r() * 0.8;
+      d.position.set(s[0], 0.7 * k, s[1]); d.scale.set(k, k, k); d.rotation.set(0, r() * 6, 0); d.updateMatrix(); trunk.setMatrixAt(i, d.matrix);
+      d.position.y = 3.4 * k; d.updateMatrix(); leaf.setMatrixAt(i, d.matrix); leaf.setColorAt(i, new THREE.Color(theme.leaf[i % 3]));
+    });
+    leaf.castShadow = trunk.castShadow = true; group.add(leaf, trunk);
+  } else {
+    const cac = new THREE.InstancedMesh(new THREE.BoxGeometry(0.8, 3, 0.8), lambert(0xffffff, true), trees.length * 2);
+    trees.forEach((s, i) => {
+      const k = 0.6 + r() * 0.8, rot = r() * 6;
+      d.position.set(s[0], 1.5 * k, s[1]); d.scale.set(k, k, k); d.rotation.set(0, rot, 0); d.updateMatrix(); cac.setMatrixAt(i * 2, d.matrix);
+      d.position.set(s[0] + Math.cos(rot) * 0.8 * k, 1.9 * k, s[1] - Math.sin(rot) * 0.8 * k); d.scale.set(k * 0.7, k * 0.5, k * 0.7); d.updateMatrix(); cac.setMatrixAt(i * 2 + 1, d.matrix);
+      const col = new THREE.Color(theme.leaf[i % 3]); cac.setColorAt(i * 2, col); cac.setColorAt(i * 2 + 1, col);
+    });
+    cac.castShadow = true; group.add(cac);
+  }
+  const rk = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.2, 0), lambert(theme.rock, true), rocks.length);
+  rocks.forEach((s, i) => { const k = 0.6 + r() * 1.6; d.position.set(s[0], 0.5 * k, s[1]); d.scale.set(k * (0.8 + r() * 0.5), k * 0.75, k); d.rotation.set(r(), r() * 6, r()); d.updateMatrix(); rk.setMatrixAt(i, d.matrix); });
+  rk.castShadow = true; group.add(rk);
+}
+
+function walls(T, theme, group) {
+  const step = 2.6, cnt = Math.floor(T.N / step) * 2, m = new THREE.InstancedMesh(new THREE.BoxGeometry(2.3, 0.8, 0.45), lambert(0xffffff, true), cnt);
+  const d = new THREE.Object3D(); let k = 0;
+  for (let s = 0; s < 2; s++) for (let f = 0; f + step <= T.N; f += step) {
+    const i = Math.floor(f), lat = (s ? 1 : -1) * (T.wall + 0.25);
+    d.position.set(T.x[i] + T.nx[i] * lat, 0.4, T.z[i] + T.nz[i] * lat); d.rotation.set(0, -Math.atan2(T.tz[i], T.tx[i]), 0); d.updateMatrix();
+    if (k < cnt) { m.setMatrixAt(k, d.matrix); m.setColorAt(k, new THREE.Color((Math.floor(f / step) % 2) ? theme.wallA : theme.wallB)); k++; }
+  }
+  m.count = k; m.castShadow = true; m.receiveShadow = true; group.add(m);
+}
+
+function startGate(T, group) {
+  const i = 0, a = -Math.atan2(T.tz[i], T.tx[i]);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32; const x = cv.getContext('2d');
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 16; c++) { x.fillStyle = (r + c) % 2 ? '#111' : '#fff'; x.fillRect(c * 16, r * 16, 16, 16); }
+  const tex = new THREE.CanvasTexture(cv);
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(2, T.w), new THREE.MeshLambertMaterial({ map: tex }));
+  line.rotation.set(-Math.PI / 2, 0, a + Math.PI / 2); line.position.set(T.x[i], 0.04, T.z[i]); tex.center.set(0.5, 0.5); tex.rotation = Math.PI / 2; line.receiveShadow = true; group.add(line);
+  const gate = new THREE.Group(), post = lambert(0x9aa3c8, true);
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, 6, 0.7), post); p.position.set(0, 3, s * (T.half + 2)); p.castShadow = true; gate.add(p); }
+  const bc = document.createElement('canvas'); bc.width = 512; bc.height = 64; const bx = bc.getContext('2d');
+  bx.fillStyle = '#ff6a1a'; bx.fillRect(0, 0, 512, 64); bx.fillStyle = '#fff'; bx.font = 'bold 44px Rubik, sans-serif'; bx.textAlign = 'center'; bx.fillText('POLVAREDA · META', 256, 48);
+  const tm = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc) });
+  const top = new THREE.CanvasTexture(bc); top.center.set(0.5, 0.5); top.rotation = Math.PI / 2;
+  const banner = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, T.w + 4.7), [post, post, new THREE.MeshBasicMaterial({ map: top }), post, tm, tm]);
+  banner.position.y = 6; banner.castShadow = true; gate.add(banner);
+  gate.position.set(T.x[i], 0, T.z[i]); gate.rotation.y = a; group.add(gate);
+}
+
+function objectMeshes(T, group) {
+  const bm = lambert(0xff6a1a, true), band = lambert(0x8a2d0c, true), bg = new THREE.CylinderGeometry(0.55, 0.55, 1.2, 9), bandG = new THREE.CylinderGeometry(0.57, 0.57, 0.18, 9);
+  const tyreG = new THREE.CylinderGeometry(1.1, 1.1, 0.42, 12), tc = [lambert(0x22242c, true), lambert(0xe23b3b, true), lambert(0xf2f2f2, true)];
+  for (const o of T.objects) {
+    const m = new THREE.Group();
+    if (o.type === 'barrel') { const c = new THREE.Mesh(bg, bm); c.castShadow = true; m.add(c); const b1 = new THREE.Mesh(bandG, band); b1.position.y = 0.25; m.add(b1); m.position.y = 0.6; }
+    else for (let k = 0; k < 3; k++) { const t = new THREE.Mesh(tyreG, tc[(k + (o.x > 0 ? 1 : 0)) % 3]); t.position.y = 0.21 + k * 0.42; t.castShadow = true; m.add(t); }
+    m.position.x = o.x; m.position.z = o.z; o.mesh = m; group.add(m);
+  }
+}
+
+const SMOKE = 260, SKID = 1800;
+function makeFx(group) {
+  const smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.7, 0), lambert(0xffffff, true), SMOKE);
+  smoke.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const p = []; for (let i = 0; i < SMOKE; i++) { p.push({ life: 100, max: 1, x: 0, y: 0, z: 0, vx: 0, vz: 0, s: 1, rot: 0 }); smoke.setColorAt(i, new THREE.Color(0xffffff)); }
+  const skid = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.36, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x15161d, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), SKID);
+  const d = new THREE.Object3D(); d.scale.set(0, 0, 0); d.updateMatrix();
+  for (let i = 0; i < SKID; i++) { skid.setMatrixAt(i, d.matrix); if (i < SMOKE) smoke.setMatrixAt(i, d.matrix); }
+  smoke.frustumCulled = skid.frustumCulled = false; group.add(smoke, skid);
+  return { smoke, p, next: 0, skid, skidNext: 0, d };
+}
+const tmpCol = new THREE.Color();
+function puff(fx, x, z, color, n, spd, size) {
+  for (let k = 0; k < n; k++) {
+    const q = fx.p[fx.next]; fx.smoke.setColorAt(fx.next, tmpCol.set(color)); fx.next = (fx.next + 1) % SMOKE;
+    const a = Math.random() * 6.28, v = Math.random() * spd;
+    Object.assign(q, { life: 0, max: 0.6 + Math.random() * 0.5, x: x + (Math.random() - 0.5), y: 0.4, z: z + (Math.random() - 0.5), vx: Math.cos(a) * v, vz: Math.sin(a) * v, s: size * (0.7 + Math.random() * 0.6), rot: Math.random() * 6 });
+  }
+  fx.smoke.instanceColor.needsUpdate = true;
+}
+function skidMark(fx, x, z, h) { const d = fx.d; d.position.set(x, 0.03, z); d.rotation.set(0, -h + Math.PI / 2, 0); d.scale.set(1, 1, 1); d.updateMatrix(); fx.skid.setMatrixAt(fx.skidNext, d.matrix); fx.skidNext = (fx.skidNext + 1) % SKID; fx.skid.instanceMatrix.needsUpdate = true; }
+function updateFx(fx, dt) {
+  const d = fx.d;
+  for (let i = 0; i < SMOKE; i++) {
+    const q = fx.p[i];
+    if (q.life >= q.max) { if (q.life < 99) { d.scale.set(0, 0, 0); d.position.set(0, -10, 0); d.updateMatrix(); fx.smoke.setMatrixAt(i, d.matrix); q.life = 100; } continue; }
+    q.life += dt; q.x += q.vx * dt; q.z += q.vz * dt; q.y += dt * 0.8; q.vx *= 0.96; q.vz *= 0.96;
+    const t = q.life / q.max, sc = q.s * (t < 0.25 ? 0.5 + t * 2 : (1 - t) * 1.33);
+    d.position.set(q.x, q.y, q.z); d.rotation.set(q.rot, q.rot * 0.7, 0); d.scale.set(sc, sc, sc); d.updateMatrix(); fx.smoke.setMatrixAt(i, d.matrix);
+  }
+  fx.smoke.instanceMatrix.needsUpdate = true;
+}
+
+function disposeGroup(g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+
+function buildWorld(race, looks) {
+  if (world) { scene.remove(world.group); disposeGroup(world.group); }
+  const T = race.T, theme = THEMES[T.def.theme], group = new THREE.Group();
+  scene.background = new THREE.Color(theme.bg);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), lambert(theme.ground)); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
+  group.add(ribbon(T, -T.wall - 0.5, -T.half, 0.015, theme.shoulder), ribbon(T, T.half, T.wall + 0.5, 0.015, theme.shoulder), ribbon(T, -T.half, T.half, 0.02, theme.road));
+  group.add(ribbon(T, -T.half, -T.half + 0.35, 0.025, 0xe9e6dc), ribbon(T, T.half - 0.35, T.half, 0.025, 0xe9e6dc));
+  walls(T, theme, group); startGate(T, group); objectMeshes(T, group); scatter(T, theme, S.rng(T.def.seed * 13 + 1), group);
+  const fx = makeFx(group);
+  const cars = race.cars.map((c, i) => { const m = window.Cars.buildCar(THREE, byId(looks[i].id), looks[i].color); group.add(m); return m; });
+  scene.add(group);
+  world = { group, fx, cars, theme, skidT: 0, shake: 0, cam: { x: race.cars[0].x, z: race.cars[0].z } };
+}
+
+// Escaparate: el coche elegido girando sobre una plataforma (inicio y garaje)
+function buildShow() {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x2b2e3a);
+  s.add(new THREE.HemisphereLight(0xffffff, 0x6a5a5a, 0.7));
+  const l = new THREE.DirectionalLight(0xffffff, 0.75); l.position.set(-6, 12, 8); l.castShadow = true; l.shadow.mapSize.set(1024, 1024);
+  Object.assign(l.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); s.add(l);
+  const plat = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 0.5, 10), lambert(0xff6a1a, true)); plat.position.y = -0.25; plat.receiveShadow = true; s.add(plat);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 5.1, 0.3, 10), lambert(0x3a3d4d, true)); ring.position.y = -0.4; s.add(ring);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), lambert(0x2b2e3a)); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.5; floor.receiveShadow = true; s.add(floor);
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.5, 300);
+  show = { scene: s, cam, car: null, carKey: '', rot: 0.6 };
+}
+function setShowCar(id, color) {
+  const key = id + color; if (show.carKey === key) return;
+  if (show.car) { show.scene.remove(show.car); disposeGroup(show.car); }
+  show.car = window.Cars.buildCar(THREE, byId(id), color); show.car.scale.multiplyScalar(1.05); show.scene.add(show.car); show.carKey = key;
+}
+function renderShow(dt) {
+  show.rot += dt * 0.45; if (show.car) show.car.rotation.y = show.rot;
+  const a = innerWidth / innerHeight, portrait = a < 1, gar = !$('garage').classList.contains('hidden');
+  show.cam.aspect = a; show.cam.fov = portrait ? 46 : 30; show.cam.updateProjectionMatrix();
+  const dist = portrait ? 22 : 21;
+  show.cam.position.set(0, dist * 0.55, dist);
+  show.cam.lookAt(0, gar ? (portrait ? -5.5 : -4.2) : (portrait ? -1.5 : -0.8), 0);
+  renderer.render(show.scene, show.cam);
+}
+
+// Iconos de coche (se dibujan una vez en un lienzo aparte)
+const iconR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+iconR.setSize(220, 160); iconR.setPixelRatio(1);
+const iconScene = new THREE.Scene(); iconScene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a6a, 0.68));
+{ const l = new THREE.DirectionalLight(0xffffff, 0.75); l.position.set(-4, 8, 5); iconScene.add(l); }
+const iconCam = new THREE.OrthographicCamera(-2.6, 2.6, 1.9, -1.9, 0.1, 50); iconCam.position.set(5.5, 4.2, 6.5); iconCam.lookAt(0, 0.55, 0);
+const iconCache = {};
+function carIcon(id, color) {
+  const k = id + color; if (iconCache[k]) return iconCache[k];
+  const m = window.Cars.buildCar(THREE, byId(id), color); m.rotation.y = 0.35; iconScene.add(m); iconR.render(iconScene, iconCam);
+  iconCache[k] = iconR.domElement.toDataURL(); iconScene.remove(m); disposeGroup(m); return iconCache[k];
+}
+
+function initScene() {
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(36, 1, 1, 600);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a6a, 0.62));
+  sun = new THREE.DirectionalLight(0xffffff, 0.72); sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536);
+  Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 200 }); sun.shadow.bias = -0.0008;
+  scene.add(sun, sun.target);
+  buildShow();
+}
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+
+// ---------- Entrada ----------
+const input = { left: false, right: false, nitro: false }, keys = { left: false, right: false, nitro: false }, held = new Map();
+function bindHold(el, k) {
+  const on = e => { e.preventDefault(); held.set(e.pointerId + k, k); input[k] = true; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (_) {} };
+  const off = e => { held.delete(e.pointerId + k); input[k] = [...held.values()].includes(k) || keys[k]; el.classList.remove('on'); };
+  el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
+}
+bindHold($('bl'), 'left'); bindHold($('br'), 'right'); bindHold($('nl'), 'nitro'); bindHold($('nr'), 'nitro');
+const KMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'nitro', ArrowUp: 'nitro', KeyW: 'nitro' };
+let race = null, paused = false, acc = 0, last = 0, bandTimer = 0, finishShown = 0, lastCount = '', raceOver = false, looks = [];
+addEventListener('keydown', e => {
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (race && !raceOver) togglePause(); return; }
+  const k = KMAP[e.code]; if (!k || !race) return; e.preventDefault(); keys[k] = true; input[k] = true;
+});
+addEventListener('keyup', e => { const k = KMAP[e.code]; if (!k) return; keys[k] = false; input[k] = [...held.values()].includes(k); });
+addEventListener('blur', () => { for (const k in keys) { keys[k] = false; input[k] = false; } held.clear(); });
+
+// ---------- Carrera ----------
+function showBand(html, t) { const b = $('band'); b.innerHTML = html; b.classList.remove('hidden'); bandTimer = t; }
+function vis(ids, on) { ids.forEach(id => $(id).classList.toggle('hidden', !on)); }
+
+function pickBots() {
+  const lg = league(save.trophies), L = LEAGUES[lg], r = Math.random;
+  const maxPrice = [2500, 6000, 9000, 13000, 1e9][lg];
+  const pool = CARS.filter(c => c.price <= maxPrice && c.id !== save.sel);
+  const bots = [];
+  for (let i = 0; i < 3; i++) {
+    const car = pool[Math.floor(r() * pool.length)] || CARS[0];
+    const stats = car.stats.map(v => v + L.bonus * (0.6 + r() * 0.4));
+    bots.push({ id: car.id, color: PAINTS[Math.floor(r() * PAINTS.length)], params: window.Cars.physics(stats) });
+  }
+  return bots;
+}
+
+function startRace() {
+  const L = LEAGUES[league(save.trophies)];
+  const me = { id: save.sel, color: carColor(save.sel), params: window.Cars.physics(effStats(save.sel)) };
+  looks = [me, ...pickBots()];
+  race = S.newRace(save.track, 1, (Date.now() & 0xffff) + 1, { params: looks.map(l => l.params), botSkill: [0.965, 0.95, 0.935].map(v => v + L.skill) });
+  race.me = race.cars.find(c => !c.bot); net.racing = false;
+  buildWorld(race, looks);
+  vis(['home', 'garage', 'results', 'pause', 'bar', 'chestModal'], false); vis(['hud', 'touch'], true);
+  paused = false; finishShown = 0; lastCount = ''; raceOver = false; acc = 0;
+  showBand('3<small>' + race.T.def.name + '</small>', 99);
+}
+function togglePause(force) { paused = force !== undefined ? force : !paused; $('pause').classList.toggle('hidden', !paused); $('restart').classList.toggle('hidden', net.racing); }
+$('pauseBtn').onclick = () => togglePause(true);
+$('resume').onclick = () => togglePause(false);
+$('restart').onclick = () => net.racing ? null : startRace();
+$('quit').onclick = () => net.racing ? backToLobby() : goHome();
+$('again').onclick = () => net.racing ? backToLobby() : startRace();
+$('resOk').onclick = () => { if (net.racing) leaveRoom(); goHome(); };
+
+function goHome() {
+  race = null; paused = false; raceOver = false;
+  vis(['hud', 'touch', 'pause', 'results', 'band', 'garage', 'chestModal'], false); vis(['home', 'bar'], true);
+  refreshUI();
+}
+
+function grantRace(pos, time) {
+  const lg = league(save.trophies), out = [];
+  const coins = Math.round(COINS_POS[pos - 1] * (1 + lg * 0.25));
+  save.coins += coins; out.push(['coin', '+' + coins]);
+  const tr = TROPHY_POS[pos - 1], before = save.trophies; save.trophies = Math.max(0, save.trophies + tr);
+  out.push(['trophy', (save.trophies - before >= 0 ? '+' : '') + (save.trophies - before)]);
+  if (pos === 1) { save.keys += 1; save.wins++; out.push(['key', '+1']); }
+  save.races++;
+  const r = Math.random(); let type = null;
+  if (pos === 1) type = r < 0.15 ? 'oro' : r < 0.6 ? 'plata' : 'madera';
+  else if (pos === 2) type = r < 0.25 ? 'plata' : 'madera';
+  else if (pos === 3) type = r < 0.6 ? 'madera' : null;
+  else type = r < 0.3 ? 'madera' : null;
+  let chest = '';
+  if (type) { const k = save.chests.indexOf(null); if (k >= 0) { save.chests[k] = { type, start: 0 }; chest = 'ok'; } else chest = 'full'; }
+  const tid = race.T.def.id, rec = !save.best[tid] || time < save.best[tid]; if (rec) save.best[tid] = time;
+  const nl = league(save.trophies);
+  persist();
+  return { out, chest, type, rec, newLeague: nl > lg ? LEAGUES[nl].n : '' };
+}
+
+function showResults() {
+  raceOver = true;
+  const res = S.results(race), me = race.me;
+  const myPos = res.findIndex(r => r.c === me) + 1;
+  const g = net.racing ? grantOnline(myPos) : grantRace(myPos, me.finishTime);
+  $('resTitle').textContent = myPos === 1 ? '¡Has ganado!' : 'Has quedado ' + myPos + 'º';
+  $('rec').textContent = (g.rec ? 'Nuevo récord en ' : 'Récord en ') + race.T.def.name + ': ' + fmt(save.best[race.T.def.id]) + (g.newLeague ? ' · ¡Subes a la liga ' + g.newLeague + '!' : '');
+  renderResTable();
+  let html = g.out.map(([k, v]) => '<div class="rw pop">' + ICO[k] + v + '</div>').join('');
+  if (g.chest === 'ok') html += '<div class="rw pop">' + chestSvg(g.type, false, 'width:34px;height:28px') + CHESTS[g.type].n + '</div>';
+  if (g.chest === 'full') html += '<div class="rw muted">Huecos de cofre llenos: abre alguno</div>';
+  $('resRewards').innerHTML = html;
+  vis(['hud', 'touch', 'band'], false); vis(['results'], true);
+}
+
+function renderResTable() {
+  const res = S.results(race), me = race.me;
+  $('resTable').innerHTML = res.map((r, i) => {
+    const ci = race.cars.indexOf(r.c), name = r.c === me ? 'Tú' : r.c.bot ? byId(looks[ci].id).name : esc(looks[ci].nick || 'Jugador') + (r.c.gone ? ' (se fue)' : '');
+    const t = r.c.remote && !r.c.finished ? 'en carrera' : (r.est ? '≈ ' : '') + fmt(r.time);
+    return '<tr class="' + (r.c === me ? 'me' : '') + '"><td>' + (i + 1) + 'º</td><td>' + name + '</td><td>' + t + '</td></tr>';
+  }).join('');
+}
+function handleEvents() {
+  const fx = world.fx, me = race.me;
+  for (const e of race.events) {
+    if (e.t === 'go') showBand('¡YA!', 0.9);
+    else if (e.t === 'lap' && e.c === me) showBand(e.c.lap === CFG.laps ? '¡Última vuelta!' : 'Vuelta ' + e.c.lap + '/' + CFG.laps, 1.4);
+    else if (e.t === 'finish' && e.c === me) { showBand('¡Carrera terminada!', 99); finishShown = 2.6; }
+    else if (e.t === 'barrel') puff(fx, e.x, e.z, world.theme.smokeOff, 4, 4, 0.8);
+    else if (e.t === 'bump') puff(fx, e.x, e.z, 0xffd27a, 3, 6, 0.4);
+    else if (e.t === 'tyres') { puff(fx, e.x, e.z, 0x9a9aa4, 5, 5, 0.7); if (Math.hypot(me.x - e.x, me.z - e.z) < 4) world.shake = 0.25; }
+    else if (e.t === 'wall' && e.c === me) world.shake = Math.min(0.35, e.v / 30);
+  }
+}
+function updateCountdown() {
+  if (race.state !== 'countdown') return;
+  const n = Math.ceil(race.countdown - 0.2), s = n >= 3 ? '3' : n === 2 ? '2' : '1';
+  if (s !== lastCount) { lastCount = s; showBand(s + (s === '3' ? '<small>' + race.T.def.name + '</small>' : ''), 99); }
+}
+const segs = [...document.querySelectorAll('.seg')];
+function updateHud() {
+  const me = race.me;
+  segs.forEach((s, i) => { const f = Math.max(0, Math.min(1, me.charge - i)); s.firstChild.style.width = (f * 100).toFixed(1) + '%'; s.classList.toggle('full', f >= 1); });
+  const ready = me.charge >= 1 && me.nitroT <= 0; $('nl').classList.toggle('ready', ready); $('nr').classList.toggle('ready', ready);
+  $('time').textContent = fmt(race.state === 'countdown' ? 0 : (me.finished ? me.finishTime : race.time));
+  $('lap').textContent = 'Vuelta ' + Math.max(1, Math.min(CFG.laps, me.lap)) + '/' + CFG.laps;
+  $('pos').innerHTML = (S.ranking(race).indexOf(me) + 1) + '<sup>º</sup>';
+}
+function renderCars(dt) {
+  const fx = world.fx; world.skidT += dt; const mark = world.skidT > 0.035; if (mark) world.skidT = 0;
+  race.cars.forEach((c, i) => {
+    const m = world.cars[i], u = m.userData;
+    m.position.set(c.x, 0, c.z); m.rotation.y = -c.h; u.body.rotation.x = c.steer * 0.07 * Math.min(1, c.speed / 10);
+    const nit = c.nitroT > 0; u.flame.visible = u.core.visible = nit;
+    if (nit) { const f = 0.75 + Math.random() * 0.5; u.flame.scale.set(1, f, 1); u.core.scale.set(1, f, 1); }
+    if (c.drifting || (c.off && c.speed > 8)) {
+      const bx = c.x - Math.cos(c.h) * 1.3, bz = c.z - Math.sin(c.h) * 1.3;
+      if (Math.random() < 0.55) puff(fx, bx, bz, c.off ? world.theme.smokeOff : 0xb9bcc6, 1, 1.5, c.off ? 1 : 1.2);
+      if (mark && c.drifting && !c.off) for (const s of [-0.8, 0.8]) skidMark(fx, bx - Math.sin(c.h) * s, bz + Math.cos(c.h) * s, c.h);
+    }
+  });
+  for (const o of race.T.objects) if (!o.fixed) { o.mesh.position.set(o.x, 0.6, o.z); o.mesh.rotation.y = o.rot || 0; }
+  updateFx(fx, dt);
+}
+function updateCamera(dt) {
+  const me = race.me, cam = world.cam;
+  const tx = me.x + me.vx * 0.42, tz = me.z + me.vz * 0.42, k = Math.min(1, dt * 3.5);
+  cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k;
+  const portrait = camera.aspect < 1, D = portrait ? 92 + (1 - camera.aspect) * 45 : 76, tilt = 57 * Math.PI / 180;
+  let sx = 0, sz = 0; if (world.shake > 0) { world.shake -= dt; sx = (Math.random() - 0.5) * world.shake * 3; sz = (Math.random() - 0.5) * world.shake * 3; }
+  camera.position.set(cam.x + sx, Math.sin(tilt) * D, cam.z + Math.cos(tilt) * D + sz); camera.lookAt(cam.x + sx, 0, cam.z + sz);
+  sun.position.set(cam.x - 30, 70, cam.z + 25); sun.target.position.set(cam.x, 0, cam.z); sun.target.updateMatrixWorld();
+}
+
+// ---------- Cofres ----------
+function chestSvg(type, open, style) {
+  const c = CHESTS[type];
+  const lid = open ? '<path d="M14 30 L22 6 L98 6 L106 30 Z" fill="' + c.wood + '" stroke="#2a1a0e" stroke-width="3"/><rect x="18" y="26" width="84" height="8" fill="' + c.band + '"/><ellipse cx="60" cy="40" rx="40" ry="6" fill="#fff6b0"/>'
+    : '<path d="M12 46 Q12 20 60 18 Q108 20 108 46 Z" fill="' + c.wood + '" stroke="#2a1a0e" stroke-width="3"/><rect x="54" y="18" width="12" height="28" fill="' + c.band + '"/>';
+  return '<svg viewBox="0 0 120 96" style="' + (style || '') + '"><rect x="12" y="44" width="96" height="44" rx="4" fill="' + c.wood + '" stroke="#2a1a0e" stroke-width="3"/><rect x="12" y="56" width="96" height="6" fill="' + c.band + '"/><rect x="54" y="44" width="12" height="44" fill="' + c.band + '"/>' + lid + (open ? '' : '<rect x="53" y="44" width="14" height="14" rx="3" fill="#2a1a0e"/><circle cx="60" cy="51" r="3" fill="' + c.band + '"/>') + '</svg>';
+}
+const unlocking = () => save.chests.findIndex(c => c && c.start > 0);
+function chestLeft(ch) { return ch.start > 0 ? Math.max(0, ch.start + CHESTS[ch.type].time - Date.now()) : CHESTS[ch.type].time; }
+function keysToOpen(ch) { const C = CHESTS[ch.type]; return Math.max(1, Math.ceil(C.keys * chestLeft(ch) / C.time)); }
+function renderSlots() {
+  $('slots').innerHTML = save.chests.map((ch, i) => {
+    if (!ch) return '<div class="slot empty">Hueco libre</div>';
+    const left = chestLeft(ch), ready = ch.start > 0 && left <= 0;
+    const label = ready ? '¡Abrir!' : ch.start > 0 ? '<span class="t">' + dur(left) + '</span>' : dur(CHESTS[ch.type].time);
+    return '<button class="slot' + (ready ? ' ready' : '') + '" data-i="' + i + '" aria-label="' + CHESTS[ch.type].n + '">' + chestSvg(ch.type, false) + '<span>' + label + '</span></button>';
+  }).join('');
+}
+$('slots').addEventListener('click', e => { const b = e.target.closest('button.slot'); if (b) openChestModal(+b.dataset.i); });
+let chestIdx = -1;
+function openChestModal(i) {
+  chestIdx = i; const ch = save.chests[i]; if (!ch) return;
+  const C = CHESTS[ch.type], left = chestLeft(ch), ready = ch.start > 0 && left <= 0, busy = unlocking();
+  $('chTitle').textContent = C.n;
+  $('chArt').innerHTML = chestSvg(ch.type, false); $('chArt').firstChild.classList.toggle('shake', ready);
+  $('chLoot').innerHTML = '';
+  $('chInfo').textContent = (ch.start > 0 && !ready ? 'Se abre en ' + dur(left) + '. ' : '') + 'Contiene ' + C.coins[0] + '–' + C.coins[1] + ' monedas, ' + C.pieces + ' piezas de coche' + (C.keysIn ? ' y ' + C.keysIn + ' llave' + (C.keysIn > 1 ? 's' : '') : '') + '.';
+  let btns = '';
+  if (ready) btns = '<button class="pri" data-a="open">Abrir</button>';
+  else {
+    const k = keysToOpen(ch);
+    if (ch.start === 0) btns += '<button data-a="start"' + (busy >= 0 ? ' disabled' : '') + '>' + (busy >= 0 ? 'Ya se está abriendo otro' : 'Empezar a abrir (' + dur(C.time) + ')') + '</button>';
+    btns += '<button class="pri" data-a="keys"' + (save.keys < k ? ' disabled' : '') + '>Abrir ya con ' + k + ' llave' + (k > 1 ? 's' : '') + '</button>';
+  }
+  btns += '<button data-a="close">Cerrar</button>';
+  $('chBtns').innerHTML = btns; $('chestModal').classList.remove('hidden');
+}
+$('chBtns').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return; const a = b.dataset.a, ch = save.chests[chestIdx];
+  if (a === 'close') { $('chestModal').classList.add('hidden'); renderSlots(); return; }
+  if (!ch) return;
+  if (a === 'start') { ch.start = Date.now(); persist(); openChestModal(chestIdx); renderSlots(); return; }
+  if (a === 'keys') { const k = keysToOpen(ch); if (save.keys < k) return; save.keys -= k; }
+  if (a === 'keys' || a === 'open') revealChest(chestIdx);
+});
+function revealChest(i) {
+  const ch = save.chests[i], C = CHESTS[ch.type], loot = [];
+  const coins = Math.round(C.coins[0] + Math.random() * (C.coins[1] - C.coins[0])); save.coins += coins; loot.push(['coin', '+' + coins]);
+  if (C.keysIn) { save.keys += C.keysIn; loot.push(['key', '+' + C.keysIn]); }
+  // piezas para un coche que aún no tienes (los baratos salen más a menudo)
+  const locked = CARS.filter(c => !save.owned[c.id]);
+  if (locked.length) {
+    const w = locked.map(c => 1 / (1 + c.price / 3000)), tot = w.reduce((a, b) => a + b, 0);
+    let r = Math.random() * tot, car = locked[0]; for (let k = 0; k < locked.length; k++) { r -= w[k]; if (r <= 0) { car = locked[k]; break; } }
+    save.pieces[car.id] = (save.pieces[car.id] || 0) + C.pieces;
+    loot.push(['piece', '+' + C.pieces + ' piezas de ' + car.name + ' (' + Math.min(save.pieces[car.id], piecesNeeded(car)) + '/' + piecesNeeded(car) + ')']);
+  } else { const extra = C.pieces * 10; save.coins += extra; loot.push(['coin', '+' + extra]); }
+  save.chests[i] = null; persist();
+  $('chArt').innerHTML = chestSvg(ch.type, true); $('chArt').firstChild.classList.add('pop');
+  $('chInfo').textContent = '¡Esto es lo que había dentro!';
+  $('chLoot').innerHTML = loot.map(([k, v]) => '<div class="rw pop">' + ICO[k] + v + '</div>').join('');
+  $('chBtns').innerHTML = '<button class="pri" data-a="close">Genial</button>';
+  refreshBar(); renderSlots();
+}
+
+// ---------- Garaje ----------
+let gSel = save.sel;
+function renderCarList() {
+  $('carList').innerHTML = CARS.map(c => {
+    const own = !!save.owned[c.id], pc = save.pieces[c.id] || 0, need = piecesNeeded(c);
+    const tag = own ? (save.sel === c.id ? '<span class="tag">En uso</span>' : '') : (pc >= need ? '<span class="tag">¡Listo!</span>' : '');
+    return '<button class="ci' + (own ? '' : ' locked') + '" data-id="' + c.id + '" aria-pressed="' + (gSel === c.id) + '"><img alt="" src="' + carIcon(c.id, own ? carColor(c.id) : c.color) + '">' + c.name + tag + '</button>';
+  }).join('');
+}
+function renderGarage() {
+  const car = byId(gSel), own = save.owned[gSel], st = car.stats, ef = own ? effStats(gSel) : st;
+  setShowCar(gSel, own ? carColor(gSel) : car.color);
+  $('gName').textContent = car.name; $('gInspo').textContent = car.inspo;
+  $('gParts').innerHTML = STAT_NAMES.map((n, i) => {
+    const lv = own ? own.up[i] : 0, cost = lv < UP_MAX ? upCost(car, lv) : 0;
+    const base = Math.min(100, st[i]), extra = Math.min(120, ef[i]) - base;
+    const btn = !own ? '' : lv >= UP_MAX ? '<button class="up" disabled>Máximo</button>' : '<button class="up" data-p="' + i + '"' + (save.coins < cost ? ' disabled' : '') + '>' + ICO.coin + cost + '</button>';
+    return '<div class="part"><div><b>' + n + '</b><div class="muted" style="font-size:12px">' + PART_NAMES[i] + '</div></div><div><div class="bar"><i style="width:' + (base / 1.2) + '%"></i><i style="width:' + (extra / 1.2) + '%"></i></div><div class="lv">' + [0, 1, 2, 3, 4].map(k => '<span class="' + (k < lv ? 'on' : '') + '"></span>').join('') + '</div></div><div>' + btn + '</div></div>';
+  }).join('');
+  if (own) {
+    $('gPaints').innerHTML = '<button class="pt" data-c="-1" style="background:' + car.color + '" aria-label="Color de serie" aria-pressed="' + (own.paint === -1) + '"></button>' +
+      PAINTS.map((c, i) => '<button class="pt' + (own.paints.includes(i) ? '' : ' lock') + '" data-c="' + i + '" style="background:' + c + '" aria-label="Pintura ' + (i + 1) + '" aria-pressed="' + (own.paint === i) + '"></button>').join('');
+  } else $('gPaints').innerHTML = '';
+  let act = '';
+  if (own) act = save.sel === gSel ? '<button disabled style="background:#3a3d4d">Es tu coche</button>' : '<button data-a="use" style="background:var(--acc)">Usar este coche</button>';
+  else {
+    const pc = save.pieces[gSel] || 0, need = piecesNeeded(car);
+    act = '<div style="flex:1 1 100%"><div class="muted" style="font-size:14px">Piezas: ' + Math.min(pc, need) + '/' + need + ' (salen en los cofres)</div><div class="prog"><i style="width:' + Math.min(100, pc / need * 100) + '%"></i></div></div>';
+    act += '<button data-a="build" style="background:#7b4dd6"' + (pc >= need ? '' : ' disabled') + '>Montar con piezas</button>';
+    act += '<button data-a="buy" style="background:#2f8f4e"' + (save.coins >= car.price ? '' : ' disabled') + '>Comprar: ' + car.price + ' monedas</button>';
+  }
+  $('gAct').innerHTML = act;
+}
+$('carList').addEventListener('click', e => { const b = e.target.closest('.ci'); if (!b) return; gSel = b.dataset.id; renderCarList(); renderGarage(); });
+$('gParts').addEventListener('click', e => {
+  const b = e.target.closest('.up[data-p]'); if (!b || b.disabled) return; const i = +b.dataset.p, car = byId(gSel), own = save.owned[gSel];
+  const cost = upCost(car, own.up[i]); if (save.coins < cost || own.up[i] >= UP_MAX) return;
+  save.coins -= cost; own.up[i]++; persist(); refreshBar(); renderGarage(); toast(PART_NAMES[i] + ' mejorado a nivel ' + own.up[i]);
+});
+$('gPaints').addEventListener('click', e => {
+  const b = e.target.closest('.pt'); if (!b) return; const c = +b.dataset.c, own = save.owned[gSel];
+  if (c >= 0 && !own.paints.includes(c)) { if (save.coins < PAINT_COST) { toast('Te faltan monedas para esta pintura'); return; } save.coins -= PAINT_COST; own.paints.push(c); toast('Pintura comprada'); }
+  own.paint = c; persist(); refreshBar(); renderCarList(); renderGarage();
+});
+$('gAct').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return; const a = b.dataset.a, car = byId(gSel);
+  if (a === 'use') { save.sel = gSel; persist(); toast(car.name + ' listo para correr'); }
+  if (a === 'buy' && save.coins >= car.price) { save.coins -= car.price; save.owned[gSel] = { up: [0, 0, 0, 0, 0], paint: -1, paints: [] }; save.sel = gSel; persist(); toast('¡' + car.name + ' es tuyo!'); }
+  if (a === 'build' && (save.pieces[gSel] || 0) >= piecesNeeded(car)) { save.pieces[gSel] -= piecesNeeded(car); save.owned[gSel] = { up: [0, 0, 0, 0, 0], paint: -1, paints: [] }; save.sel = gSel; persist(); toast('¡Has montado el ' + car.name + '!'); }
+  refreshBar(); renderCarList(); renderGarage();
+});
+function openGarage() { gSel = save.sel; vis(['home'], false); vis(['garage'], true); renderCarList(); renderGarage(); const el = $('carList').querySelector('[aria-pressed=true]'); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+$('toGarage').onclick = openGarage; $('carTag').onclick = openGarage; $('gBack').onclick = goHome;
+
+// ---------- Inicio ----------
+function trackSvg(def) {
+  const T = S.buildTrack(def); let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  for (let i = 0; i < T.N; i++) { minX = Math.min(minX, T.x[i]); maxX = Math.max(maxX, T.x[i]); minZ = Math.min(minZ, T.z[i]); maxZ = Math.max(maxZ, T.z[i]); }
+  const pad = 14, w = maxX - minX + pad * 2, h = maxZ - minZ + pad * 2, pts = [];
+  for (let i = 0; i < T.N; i += 4) pts.push((T.x[i] - minX + pad).toFixed(1) + ',' + (T.z[i] - minZ + pad).toFixed(1));
+  const th = THEMES[def.theme], hex = n => '#' + n.toString(16).padStart(6, '0');
+  return '<svg viewBox="0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0) + '" preserveAspectRatio="xMidYMid meet" style="background:' + hex(th.ground) + '"><polygon points="' + pts.join(' ') + '" fill="none" stroke="' + hex(th.road) + '" stroke-width="' + (T.w * 1.3) + '" stroke-linejoin="round"/><circle cx="' + (T.x[0] - minX + pad).toFixed(1) + '" cy="' + (T.z[0] - minZ + pad).toFixed(1) + '" r="9" fill="#ff6a1a"/></svg>';
+}
+const svgs = S.TRACKS.map(trackSvg);
+function renderTracks() {
+  $('tracks').innerHTML = S.TRACKS.map((t, i) => '<button class="tr" data-i="' + i + '" aria-pressed="' + (save.track === i) + '">' + svgs[i] + '<span><b>' + t.name + '</b><small>' + (save.best[t.id] ? 'Récord ' + fmt(save.best[t.id]) : 'Sin récord') + '</small></span></button>').join('');
+}
+$('tracks').addEventListener('click', e => { const b = e.target.closest('.tr'); if (!b) return; save.track = +b.dataset.i; persist(); renderTracks(); });
+$('play').onclick = startRace;
+
+function refreshBar() {
+  tickFreeKeys();
+  $('coins').textContent = save.coins; $('keys').textContent = save.keys; $('trophies').textContent = save.trophies;
+  $('league').textContent = LEAGUES[league(save.trophies)].n;
+  $('keyTimer').textContent = save.keys >= FREE_KEY_CAP ? '' : '+1 en ' + dur(save.lastKey + FREE_KEY_MS - Date.now());
+}
+function refreshUI() {
+  refreshBar(); renderTracks(); renderSlots();
+  const car = byId(save.sel); $('carName').textContent = car.name; $('carInspo').textContent = car.inspo;
+  if (!$('garage').classList.contains('hidden')) { renderCarList(); renderGarage(); } else setShowCar(save.sel, carColor(save.sel));
+}
+setInterval(() => { if (!race) { refreshBar(); if (!$('home').classList.contains('hidden')) renderSlots(); } }, 1000);
+
+// ---------- Online: cada jugador con su teléfono ----------
+// Usa las salas en directo de la página (presencia): cada teléfono simula su propio coche y comparte
+// su posición unas 15 veces por segundo; los demás coches se dibujan con lo que llega.
+// El anfitrión elige la pista y da la salida. Hasta 4 jugadores, sin bots.
+const esc = t => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const net = { api: null, room: null, code: '', host: false, racing: false, startN: 0, order: [], sendT: 0, resT: 0, peersOff: null, granted: false };
+const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function onStatus(t) { $('onStatus').textContent = t; }
+async function roomApi() {
+  if (net.api) return net.api;
+  // Dentro de Claude: salas de la página. Fuera (web o app instalada): conexión directa entre teléfonos.
+  if (window.claude && window.claude.use) { try { net.api = await window.claude.use('room'); } catch (e) { net.api = null; } }
+  if (!net.api && window.NetRoom && window.Peer) net.api = window.NetRoom;
+  return net.api;
+}
+const NO_ONLINE = 'El online no está disponible aquí. Comprueba la conexión a internet.';
+function openOnline() {
+  vis(['online'], true);
+  $('nick').value = save.nick || '';
+  showRoomUi();
+  if (!net.room) { onStatus('Conectando…'); roomApi().then(api => onStatus(api ? 'Cada uno con su teléfono, hasta 4 jugadores.' : NO_ONLINE)); }
+}
+function showRoomUi() { $('onJoin').classList.toggle('hidden', !!net.room); $('onRoom').classList.toggle('hidden', !net.room); if (net.room) renderLobby(); }
+function myLook() { return { nick: (save.nick || 'Jugador').slice(0, 12), car: save.sel, col: carColor(save.sel) }; }
+function peersIn() {
+  if (!net.room) return [];
+  // un jugador = una pestaña abierta con el juego en la sala; los que aún no han dicho nada no cuentan
+  return net.room.peers().filter(p => p.kind === 'viewer' && p.presence && p.presence.nick).slice().sort((a, b) => (a.presence.since || 0) - (b.presence.since || 0) || (a.peer < b.peer ? -1 : 1));
+}
+function hostPeer() { const ps = peersIn(); return ps.find(p => p.presence.host) || null; }
+async function enterRoom(code, asHost) {
+  const api = await roomApi(); if (!api) { onStatus(NO_ONLINE); return; }
+  const nick = $('nick').value.trim().slice(0, 12); if (nick) { save.nick = nick; persist(); }
+  onStatus('Entrando en la sala…');
+  try { net.room = await api.join('pv-' + code.toLowerCase(), { create: asHost }); }
+  catch (e) {
+    const c = e && e.code;
+    if (c === 'taken' && asHost) return enterRoom(newCode(), true);
+    onStatus(c === 'not_found' ? 'No hay ninguna sala con el código ' + code + '. Revisa el código.' : 'No se pudo entrar en la sala. Inténtalo otra vez.'); return;
+  }
+  net.code = code; net.host = asHost; net.racing = false;
+  await net.room.presence(Object.assign(myLook(), { host: asHost, since: Date.now(), rs: null, start: null })).catch(() => {});
+  net.peersOff = net.room.onPeers(onRoomPeers, e => {
+    const msg = e && e.code === 'host_left' ? 'El anfitrión ha cerrado la sala.' : 'Se ha perdido la conexión con la sala.';
+    if (e && e.code === 'upstream_error') { toast(msg); return; }
+    leaveRoom(); onStatus(msg); toast(msg); if (!race) { showRoomUi(); } });
+  // si ya hay una carrera en marcha en esta sala, no saltar dentro de ella
+  setTimeout(() => { const h = hostPeer(); if (h && h.presence.start && !h.isMe) net.startN = h.presence.start.n; }, 50);
+  onStatus(asHost ? 'Sala creada. Cuando estéis todos, pulsa Empezar.' : 'Dentro. Espera a que el anfitrión empiece.');
+  showRoomUi();
+}
+async function leaveRoom() {
+  const r = net.room; net.room = null; net.racing = false; net.host = false;
+  if (net.peersOff) { net.peersOff(); net.peersOff = null; }
+  if (r) { try { await r.leave(); } catch (e) {} }
+}
+function renderLobby() {
+  const ps = peersIn(), h = hostPeer();
+  $('roomCode').textContent = net.code;
+  $('plist').innerHTML = ps.map(p => {
+    const pr = p.presence, car = byId(String(pr.car)), col = /^#[0-9a-f]{6}$/i.test(pr.col) ? pr.col : car.color;
+    const tag = (p.isMe && p.sameTab ? 'tú' : '') + (pr.host ? (p.isMe && p.sameTab ? ' · ' : '') + 'anfitrión' : '') + (pr.rs ? ' · corriendo' : '');
+    return '<li><i style="background:' + col + '"></i>' + esc(pr.nick) + ' <span class="muted">' + esc(car.name) + '</span><small>' + tag + '</small></li>';
+  }).join('');
+  const amHost = h && h.isMe && h.sameTab;
+  if (amHost) $('onTrack').innerHTML = 'Pista: ' + S.TRACKS.map((t, i) => '<button class="sec" style="padding:8px 12px;margin:4px 4px 0 0;' + (i === save.track ? 'background:var(--acc)' : '') + '" data-t="' + i + '">' + esc(t.name) + '</button>').join('');
+  else $('onTrack').textContent = h ? 'El anfitrión elige la pista y da la salida.' : 'Buscando anfitrión…';
+  $('startOnline').classList.toggle('hidden', !amHost);
+  $('startOnline').disabled = ps.length < 2 || ps.length > 4;
+  $('startOnline').textContent = ps.length < 2 ? 'Esperando jugadores…' : ps.length > 4 ? 'Máximo 4 jugadores' : 'Empezar carrera (' + ps.length + ')';
+}
+function onRoomPeers(ch) {
+  if (!net.room) return;
+  const ps = peersIn(), h = hostPeer();
+  // si el anfitrión se va, el que más tiempo lleva en la sala pasa a serlo
+  if (!h && ps.length && ps[0].isMe && ps[0].sameTab) { net.host = true; net.room.presence({ host: true }).catch(() => {}); }
+  // salida dada por el anfitrión
+  if (h && h.presence.start && h.presence.start.n > net.startN) startOnlineRace(h.presence.start, ps);
+  // posiciones de los demás durante la carrera
+  if (net.racing && race) applyRemote(ps);
+  if (!$('online').classList.contains('hidden')) renderLobby();
+}
+function hostStart() {
+  const ps = peersIn(); if (ps.length < 2 || ps.length > 4) return;
+  const start = { n: Math.max(net.startN, 0) + 1, track: save.track, seed: (Date.now() & 0xffff) + 1, order: ps.map(p => p.peer) };
+  net.room.presence({ start }).catch(() => {});
+  startOnlineRace(start, ps);
+}
+function startOnlineRace(st, ps) {
+  if (!st || !Array.isArray(st.order) || st.n <= net.startN) return;
+  net.startN = st.n;
+  const me = ps.find(p => p.isMe && p.sameTab), idx = me ? st.order.indexOf(me.peer) : -1;
+  if (idx < 0 || st.order.length < 2 || st.order.length > 4 || !S.TRACKS[st.track]) { onStatus('Ha empezado una carrera sin ti. Entrarás en la siguiente.'); return; }
+  looks = st.order.map(peer => {
+    const p = ps.find(q => q.peer === peer), pr = p ? p.presence : {}, car = byId(String(pr.car || 'chispa'));
+    return { id: car.id, color: /^#[0-9a-f]{6}$/i.test(pr.col) ? pr.col : car.color, nick: String(pr.nick || 'Jugador').slice(0, 12), peer };
+  });
+  looks[idx] = Object.assign(looks[idx], { id: save.sel, color: carColor(save.sel) });
+  const params = looks.map((l, i) => i === idx ? window.Cars.physics(effStats(save.sel)) : null);
+  race = S.newRace(st.track, st.order.length, st.seed, { online: true, params });
+  race.cars.forEach((c, i) => { c.player = i === idx ? 0 : -1; c.remote = i !== idx; c.peer = st.order[i]; });
+  race.me = race.cars[idx];
+  net.racing = true; net.sendT = 0; net.granted = false;
+  buildWorld(race, looks);
+  vis(['home', 'garage', 'results', 'pause', 'bar', 'chestModal', 'online'], false); vis(['hud', 'touch'], true);
+  paused = false; finishShown = 0; lastCount = ''; raceOver = false; acc = 0;
+  showBand('3<small>' + race.T.def.name + '</small>', 99);
+}
+const r2 = v => Math.round(v * 100) / 100;
+function netSend(dt) {
+  net.sendT -= dt; if (net.sendT > 0 || !net.room) return; net.sendT = 1 / 15;
+  const c = race.me;
+  const rs = [net.startN, r2(c.x), r2(c.z), r2(c.h), r2(c.vx), r2(c.vz), c.steer, (c.nitroT > 0 ? 1 : 0) | (c.drifting ? 2 : 0) | (c.off ? 4 : 0), c.lap, c.idx, c.finished ? r2(c.finishTime) : 0];
+  net.room.presence({ rs }).catch(() => {});
+}
+function applyRemote(ps) {
+  for (const c of race.cars) {
+    if (!c.remote) continue;
+    const p = ps.find(q => q.peer === c.peer);
+    if (!p) { c.gone = true; continue; }
+    const rs = p.presence.rs;
+    if (!Array.isArray(rs) || rs[0] !== net.startN || rs.length < 11 || !rs.slice(1).every(Number.isFinite)) continue;
+    c.gone = false;
+    c.net = { x: rs[1], z: rs[2], h: rs[3], vx: rs[4], vz: rs[5], age: 0 };
+    if (!c.seen) { c.seen = true; c.x = rs[1]; c.z = rs[2]; c.h = rs[3]; }
+    c.steer = Math.max(-1, Math.min(1, rs[6])); c.nitroT = rs[7] & 1 ? 1 : 0; c.drifting = !!(rs[7] & 2); c.off = !!(rs[7] & 4);
+    c.lap = rs[8] | 0; c.idx = Math.max(0, Math.min(race.T.N - 1, rs[9] | 0));
+    if (rs[10] > 0 && !c.finished) { c.finished = true; c.finishTime = rs[10]; }
+  }
+}
+function grantOnline(pos) {
+  // premio de carrera online: monedas según puesto y una llave si ganas (sin trofeos ni cofres)
+  if (net.granted) return { out: [], chest: '', rec: false, newLeague: '' };
+  net.granted = true;
+  const coins = [120, 70, 40, 25][pos - 1] || 25, out = [['coin', '+' + coins]];
+  save.coins += coins; save.races++;
+  if (pos === 1) { save.keys += 1; save.wins++; out.push(['key', '+1']); }
+  const tid = race.T.def.id, time = race.me.finishTime, rec = !save.best[tid] || time < save.best[tid]; if (rec) save.best[tid] = time;
+  persist();
+  return { out, chest: '', rec, newLeague: '' };
+}
+function backToLobby() {
+  race = null; paused = false; raceOver = false;
+  if (net.room) net.room.presence({ rs: null }).catch(() => {});
+  net.racing = false;
+  vis(['hud', 'touch', 'pause', 'results', 'band', 'garage', 'chestModal'], false); vis(['home', 'bar'], true);
+  refreshUI(); openOnline();
+}
+$('toOnline').onclick = openOnline;
+$('onClose').onclick = () => { leaveRoom(); vis(['online'], false); };
+function newCode() { let c = ''; for (let i = 0; i < 4; i++) c += CODE_ABC[Math.floor(Math.random() * CODE_ABC.length)]; return c; }
+$('mkRoom').onclick = () => enterRoom(newCode(), true);
+$('joinRoom').onclick = () => { const c = $('codeIn').value.trim().toUpperCase(); if (!/^[A-Z0-9]{4}$/.test(c)) { onStatus('El código tiene 4 letras o números.'); return; } enterRoom(c, false); };
+$('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinRoom').click(); });
+$('startOnline').onclick = hostStart;
+$('onTrack').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; save.track = +b.dataset.t; persist(); renderLobby(); });
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+  if (!race) { renderShow(dt); return; }
+  if (net.racing && raceOver) {
+    acc += dt; const h = 1 / 120; while (acc >= h) { S.step(race, h, [{}]); acc -= h; }
+    netSend(dt); net.resT -= dt; if (net.resT <= 0) { net.resT = 0.5; renderResTable(); }
+    renderCars(dt);
+  } else if ((!paused || net.racing) && !raceOver) {
+    acc += dt; const h = 1 / 120, steer = paused ? 0 : (input.left ? -1 : 0) + (input.right ? 1 : 0);
+    while (acc >= h) { S.step(race, h, [{ steer, nitro: !paused && input.nitro }]); handleEvents(); acc -= h; }
+    if (net.racing) netSend(dt);
+    updateCountdown();
+    if (bandTimer < 99) { bandTimer -= dt; if (bandTimer <= 0) $('band').classList.add('hidden'); }
+    if (finishShown > 0) { finishShown -= dt; if (finishShown <= 0) showResults(); }
+    renderCars(dt); updateHud();
+  }
+  updateCamera(paused ? 0 : dt);
+  renderer.render(scene, camera);
+}
+
+initScene(); resize(); goHome();
+requestAnimationFrame(frame);
+connectCloud();
+}
+</script>
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+</body>
+</html>

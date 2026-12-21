@@ -1,0 +1,333 @@
+// Polvareda: simulación del juego (sin gráficos). La usa index.html y se puede probar en Node.
+(function (G) {
+  'use strict';
+
+  // Unidades: 1 unidad ≈ 1 m. El coche mide 3,2 de largo.
+  const CFG = {
+    carLen: 3.2, carR: 1.3,
+    vMax: 19,          // ≈ 6 largos de coche por segundo
+    accel: 16, decel: 12,
+    steer: 2.0,        // giro del morro (rad/s) con el botón pulsado
+    gripSteer: 2.3,    // rapidez con la que la trayectoria sigue al morro al girar (derrape)
+    gripFree: 6,       // igual, sin girar (el coche se endereza)
+    align: 3.5,        // el morro vuelve hacia la trayectoria al soltar
+    driftLoss: 0.13,   // pérdida de velocidad al derrapar a fondo
+    offroad: 0.64,     // velocidad punta fuera de la pista
+    nitroMul: 1.42, nitroTime: 1.3,
+    chargeRate: 0.24,  // segmentos de nitro por segundo de derrape
+    driftMin: 0.26,    // ángulo (rad) a partir del cual cuenta como derrape
+    shoulder: 5,       // arcén entre el borde de la pista y el muro
+    laps: 3,
+  };
+
+  // ---------- Utilidades ----------
+  const TAU = Math.PI * 2;
+  function angDiff(a, b) { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; }
+  function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+  // ---------- Pistas ----------
+  // Cada pista es un circuito cerrado de puntos de control; se suaviza con una spline Catmull-Rom.
+  const TRACKS = [
+    {
+      id: 'pradera', name: 'Pradera', theme: 'meadow', w: 18, scale: 0.72, seed: 7,
+      pts: [[0, 0], [45, -2], [80, -14], [96, -40], [84, -64], [52, -70], [36, -92], [50, -118], [88, -124], [122, -108],
+            [134, -76], [152, -44], [150, -6], [126, 26], [92, 32], [64, 44], [34, 62], [-4, 60], [-34, 44], [-42, 16], [-26, 2]],
+    },
+    {
+      id: 'canon', name: 'Cañón', theme: 'desert', w: 18, scale: 0.72, seed: 21,
+      pts: [[0, 0], [40, 4], [70, 22], [78, 52], [60, 76], [28, 78], [10, 100], [24, 126], [62, 132], [98, 116], [118, 86],
+            [146, 70], [170, 44], [162, 10], [134, -8], [112, -34], [80, -52], [44, -44], [14, -46], [-18, -40], [-34, -16], [-24, 0]],
+    },
+  ];
+
+  function catmull(p0, p1, p2, p3, t) {
+    const t2 = t * t, t3 = t2 * t;
+    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+  }
+
+  function buildTrack(def) {
+    const P = def.pts.map(([x, z]) => [x * def.scale, z * def.scale]);
+    const n = P.length, dense = [];
+    for (let i = 0; i < n; i++) {
+      const a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], d = P[(i + 2) % n];
+      for (let k = 0; k < 60; k++) { const t = k / 60; dense.push([catmull(a[0], b[0], c[0], d[0], t), catmull(a[1], b[1], c[1], d[1], t)]); }
+    }
+    // Remuestreo cada 1 unidad de longitud
+    const xs = [], zs = [];
+    let carry = 0; xs.push(dense[0][0]); zs.push(dense[0][1]);
+    for (let i = 0; i < dense.length; i++) {
+      const a = dense[i], b = dense[(i + 1) % dense.length];
+      const seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let pos = 1 - carry;
+      while (pos <= seg) { const t = pos / seg; xs.push(a[0] + (b[0] - a[0]) * t); zs.push(a[1] + (b[1] - a[1]) * t); pos += 1; }
+      carry = seg - (pos - 1);
+    }
+    if (Math.hypot(xs[xs.length - 1] - xs[0], zs[zs.length - 1] - zs[0]) < 0.5) { xs.pop(); zs.pop(); }
+    const N = xs.length, tx = new Float32Array(N), tz = new Float32Array(N), nx = new Float32Array(N), nz = new Float32Array(N), curv = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const a = (i - 1 + N) % N, b = (i + 1) % N;
+      let dx = xs[b] - xs[a], dz = zs[b] - zs[a]; const l = Math.hypot(dx, dz); dx /= l; dz /= l;
+      tx[i] = dx; tz[i] = dz; nx[i] = -dz; nz[i] = dx; // normal a la izquierda
+    }
+    for (let i = 0; i < N; i++) {
+      const a = (i - 3 + N) % N, b = (i + 3) % N;
+      curv[i] = angDiff(Math.atan2(tz[b], tx[b]), Math.atan2(tz[a], tx[a])) / 6;
+    }
+    const T = { def, N, x: xs, z: zs, tx, tz, nx, nz, curv, w: def.w, half: def.w / 2, wall: def.w / 2 + CFG.shoulder };
+    T.objects = placeObjects(T);
+    return T;
+  }
+
+  function nearest(T, x, z, hint) {
+    let best = -1, bd = 1e18;
+    if (hint >= 0) {
+      for (let k = -30; k <= 30; k++) { const i = (hint + k + T.N) % T.N; const d = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (d < bd) { bd = d; best = i; } }
+    }
+    if (best < 0 || bd > 400) {
+      for (let i = 0; i < T.N; i++) { const d = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (d < bd) { bd = d; best = i; } }
+    }
+    const lat = (x - T.x[best]) * T.nx[best] + (z - T.z[best]) * T.nz[best];
+    return { i: best, lat, d: Math.sqrt(bd) };
+  }
+
+  // Barriles sueltos en las rectas y pilas de neumáticos en el interior de las curvas cerradas.
+  function placeObjects(T) {
+    const r = rng(T.def.seed), objs = [];
+    // Pilas de neumáticos: máximos locales de curvatura
+    for (let i = 0; i < T.N; i++) {
+      const c = T.curv[i];
+      if (Math.abs(c) < 0.045) continue;
+      let isMax = true;
+      for (let k = -12; k <= 12; k++) if (Math.abs(T.curv[(i + k + T.N) % T.N]) > Math.abs(c)) { isMax = false; break; }
+      if (!isMax) continue;
+      const side = c > 0 ? 1 : -1; // curva a la izquierda → interior a la izquierda (normal +)
+      const lat = side * (T.half + 1.4);
+      objs.push({ type: 'tyres', x: T.x[i] + T.nx[i] * lat, z: T.z[i] + T.nz[i] * lat, r: 1.3, fixed: true });
+    }
+    // Barriles en grupos en tramos rectos (lejos de la salida)
+    let placed = 0;
+    for (let tries = 0; tries < 400 && placed < 7; tries++) {
+      const i = Math.floor(r() * T.N);
+      if (i < 40 || i > T.N - 30) continue;
+      let straight = true;
+      for (let k = -15; k <= 15; k++) if (Math.abs(T.curv[(i + k) % T.N]) > 0.02) { straight = false; break; }
+      if (!straight) continue;
+      if (objs.some(o => !o.fixed && Math.hypot(o.x - T.x[i], o.z - T.z[i]) < 50)) continue;
+      const side = r() < 0.5 ? -1 : 1, cnt = 2 + Math.floor(r() * 3);
+      for (let k = 0; k < cnt; k++) {
+        const lat = side * (T.half - 1.5 - r() * 3.5), j = (i + k * 2) % T.N;
+        objs.push({ type: 'barrel', x: T.x[j] + T.nx[j] * lat + (r() - 0.5), z: T.z[j] + T.nz[j] * lat + (r() - 0.5), r: 0.6, vx: 0, vz: 0, spin: 0, tilt: 0, fixed: false });
+      }
+      placed++;
+    }
+    return objs;
+  }
+
+  // ---------- Coches ----------
+  function makeCar(T, slot, opts) {
+    const back = [6, 6, 13, 13][slot], lat = [-1, 1, -1, 1][slot] * T.w * 0.22;
+    const i = (T.N - back) % T.N;
+    return Object.assign({
+      x: T.x[i] + T.nx[i] * lat, z: T.z[i] + T.nz[i] * lat, vx: 0, vz: 0,
+      h: Math.atan2(T.tz[i], T.tx[i]), steer: 0, nitroBtn: false, nitroPrev: false,
+      charge: 0, nitroT: 0, drift: 0, drifting: false, off: false, idx: i, lap: 0, half: true,
+      finished: false, finishTime: 0, bot: true, skill: 1, lane: 0, laneT: 0, bump: 0, wall: 0, speed: 0,
+    }, opts || {});
+  }
+
+  // opts.params: parámetros de física por coche (índice 0 = jugador 1); opts.botSkill: [3 valores]
+  function newRace(trackIndex, players, seed, opts) {
+    opts = opts || {};
+    const T = buildTrack(TRACKS[trackIndex]);
+    const r = rng(seed || 1);
+    const cars = [];
+    const humans = players || 1;
+    // Los humanos salen detrás, como en el juego original: hay que remontar. En online (opts.online) solo hay humanos.
+    const slots = opts.online ? [0, 1, 2, 3] : humans === 1 ? [3, 0, 1, 2] : [2, 3, 0, 1];
+    const skills = opts.botSkill || [0.965, 0.95, 0.935];
+    let b = 0;
+    for (let s = 0; s < (opts.online ? humans : 4); s++) {
+      const human = s < humans;
+      const p = opts.params && opts.params[s] ? Object.assign({}, CFG, opts.params[s]) : null;
+      cars.push(makeCar(T, slots[s], { bot: !human, player: human ? s : -1, skill: human ? 1 : skills[b++], lane: (r() - 0.5) * 0.8, rnd: r, p }));
+    }
+    T.objects.forEach(o => { if (!o.fixed) { o.x0 = o.x; o.z0 = o.z; } });
+    return { T, cars, time: 0, state: 'countdown', countdown: 3.2, rnd: r, events: [] };
+  }
+
+  function key(T, c) { return c.finished ? 1e9 - c.finishTime : c.lap * T.N + c.idx; }
+  function ranking(race) { return race.cars.slice().sort((a, b) => key(race.T, b) - key(race.T, a)); }
+
+  // IA: sigue un punto por delante en su carril, gira con dos botones como un jugador.
+  function botInput(race, c, dt) {
+    const T = race.T, sp = Math.hypot(c.vx, c.vz);
+    c.laneT -= dt;
+    if (c.laneT <= 0) { c.laneT = 2 + c.rnd() * 3; c.lane = (c.rnd() - 0.5) * 0.9; }
+    const la = Math.round(5 + sp * 0.42);
+    const j = (c.idx + la) % T.N;
+    // en curva, cerrar hacia el interior
+    const inside = Math.max(-0.6, Math.min(0.6, T.curv[j] * 12));
+    const lat = (c.lane * 0.6 + inside) * (T.half - 2);
+    const px = T.x[j] + T.nx[j] * lat, pz = T.z[j] + T.nz[j] * lat;
+    const want = Math.atan2(pz - c.z, px - c.x);
+    const va = sp > 2 ? Math.atan2(c.vz, c.vx) : c.h;
+    const mix = Math.atan2(Math.sin(c.h) * 0.45 + Math.sin(va) * 0.55, Math.cos(c.h) * 0.45 + Math.cos(va) * 0.55);
+    const d = angDiff(want, mix);
+    c.steer = d > 0.07 ? 1 : d < -0.07 ? -1 : 0;
+    // nitro si lo que viene es bastante recto
+    let maxC = 0; for (let k = 0; k < 45; k += 3) maxC = Math.max(maxC, Math.abs(T.curv[(c.idx + k) % T.N]));
+    c.nitroBtn = c.charge >= 1 && maxC < 0.03 && c.nitroT <= 0;
+  }
+
+  function physicsCar(race, c, dt, vmaxMul) {
+    const T = race.T, P = c.p || CFG;
+    let sp = Math.hypot(c.vx, c.vz);
+    let va = sp > 0.5 ? Math.atan2(c.vz, c.vx) : c.h;
+    if (c.steer) c.h += c.steer * P.steer * dt * Math.min(1, sp / 5);
+    else if (sp > 1) c.h += angDiff(va, c.h) * Math.min(1, CFG.align * dt);
+    const grip = c.steer ? P.gripSteer : CFG.gripFree;
+    va += angDiff(c.h, va) * Math.min(1, grip * dt);
+    c.drift = Math.abs(angDiff(c.h, va));
+    c.drifting = c.drift > CFG.driftMin && sp > 6;
+    if (c.drifting) c.charge = Math.min(3, c.charge + P.chargeRate * dt);
+    if (c.nitroBtn && !c.nitroPrev && c.charge >= 1 && c.nitroT <= 0) { c.charge -= 1; c.nitroT = CFG.nitroTime; race.events.push({ t: 'nitro', c }); }
+    c.nitroPrev = c.nitroBtn;
+    if (c.nitroT > 0) c.nitroT -= dt;
+    let vt = P.vMax * vmaxMul * (1 - CFG.driftLoss * Math.min(1, c.drift / 1.0));
+    if (c.off) vt *= P.offroad;
+    if (c.nitroT > 0) vt *= P.nitroMul;
+    if (sp < vt) sp = Math.min(vt, sp + P.accel * (c.nitroT > 0 ? 1.8 : 1) * dt);
+    else sp = Math.max(vt, sp - CFG.decel * dt * (c.off ? 1.6 : 1));
+    c.vx = Math.cos(va) * sp; c.vz = Math.sin(va) * sp;
+    c.x += c.vx * dt; c.z += c.vz * dt;
+    c.speed = sp;
+  }
+
+  function trackContact(race, c) {
+    const T = race.T, n = nearest(T, c.x, c.z, c.idx);
+    const prev = c.idx; c.idx = n.i;
+    c.off = Math.abs(n.lat) > T.half + 0.3;
+    if (Math.abs(n.lat) > T.wall - CFG.carR) {
+      const s = Math.sign(n.lat), over = Math.abs(n.lat) - (T.wall - CFG.carR);
+      const nx = T.nx[n.i] * s, nz = T.nz[n.i] * s;
+      c.x -= nx * over; c.z -= nz * over;
+      const vn = c.vx * nx + c.vz * nz;
+      if (vn > 0) { c.vx -= nx * vn * 1.35; c.vz -= nz * vn * 1.35; c.vx *= 0.97; c.vz *= 0.97; if (vn > 4) race.events.push({ t: 'wall', c, v: vn }); }
+    }
+    // vueltas
+    if (c.idx > T.N * 0.4 && c.idx < T.N * 0.6) c.half = true;
+    if (prev > T.N * 0.85 && c.idx < T.N * 0.15) {
+      if (c.half) { c.lap++; c.half = false; if (c.lap > CFG.laps && !c.finished) { c.finished = true; c.finishTime = race.time; race.events.push({ t: 'finish', c }); } else if (c.lap > 1) race.events.push({ t: 'lap', c }); }
+    } else if (prev < T.N * 0.15 && c.idx > T.N * 0.85) {
+      if (c.lap > 0 && !c.finished) { c.lap--; c.half = true; }
+    }
+  }
+
+  function collide(race) {
+    const cars = race.cars, R = CFG.carR;
+    for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
+      const A = cars[a], B = cars[b];
+      let dx = B.x - A.x, dz = B.z - A.z; const d = Math.hypot(dx, dz);
+      if (d < 2 * R && d > 1e-4) {
+        dx /= d; dz /= d; const o = (2 * R - d) / 2;
+        // contra un coche remoto, el local se lleva todo el empujón (el otro lo calcula en su teléfono)
+        const wa = A.remote ? 0 : B.remote ? 2 : 1, wb = B.remote ? 0 : A.remote ? 2 : 1;
+        A.x -= dx * o * wa; A.z -= dz * o * wa; B.x += dx * o * wb; B.z += dz * o * wb;
+        const rv = (B.vx - A.vx) * dx + (B.vz - A.vz) * dz;
+        if (rv < 0) {
+          const j = -rv * 0.65; // contacto blando
+          A.vx -= dx * j * wa; A.vz -= dz * j * wa; B.vx += dx * j * wb; B.vz += dz * j * wb;
+          if (-rv > 3) race.events.push({ t: 'bump', x: (A.x + B.x) / 2, z: (A.z + B.z) / 2, v: -rv });
+        }
+      }
+    }
+    for (const o of race.T.objects) {
+      for (const c of cars) {
+        let dx = o.x - c.x, dz = o.z - c.z; const d = Math.hypot(dx, dz), m = R + o.r;
+        if (d < m && d > 1e-4) {
+          dx /= d; dz /= d;
+          if (o.fixed) {
+            if (c.remote) continue;
+            c.x -= dx * (m - d); c.z -= dz * (m - d);
+            const vn = c.vx * dx + c.vz * dz;
+            if (vn > 0) { c.vx -= dx * vn * 1.4; c.vz -= dz * vn * 1.4; c.vx *= 0.88; c.vz *= 0.88; race.events.push({ t: 'tyres', x: o.x, z: o.z, v: vn }); }
+          } else {
+            o.x += dx * (m - d); o.z += dz * (m - d);
+            const sp = Math.hypot(c.vx, c.vz);
+            o.vx = c.vx * 1.25 + dx * 5; o.vz = c.vz * 1.25 + dz * 5; o.spin = (race.rnd() - 0.5) * 16; o.tilt = 1;
+            c.vx *= 0.95; c.vz *= 0.95;
+            if (sp > 4) race.events.push({ t: 'barrel', x: o.x, z: o.z });
+          }
+        }
+      }
+    }
+  }
+
+  function moveObjects(race, dt) {
+    const T = race.T;
+    for (const o of T.objects) {
+      if (o.fixed) continue;
+      if (o.vx || o.vz) {
+        o.x += o.vx * dt; o.z += o.vz * dt;
+        const f = Math.exp(-1.6 * dt); o.vx *= f; o.vz *= f; o.spin *= f;
+        if (Math.hypot(o.vx, o.vz) < 0.05) { o.vx = 0; o.vz = 0; }
+        const n = nearest(T, o.x, o.z, o.hint ?? -1); o.hint = n.i;
+        if (Math.abs(n.lat) > T.wall - o.r) { const s = Math.sign(n.lat); o.x -= T.nx[n.i] * s * (Math.abs(n.lat) - T.wall + o.r); o.z -= T.nz[n.i] * s * (Math.abs(n.lat) - T.wall + o.r); o.vx *= -0.3; o.vz *= -0.3; }
+      }
+      o.rot = (o.rot || 0) + o.spin * dt;
+    }
+  }
+
+  // inputs: [{steer:-1|0|1, nitro:bool}] por jugador humano
+  function step(race, dt, inputs) {
+    race.events.length = 0;
+    if (race.state === 'countdown') {
+      race.countdown -= dt;
+      if (race.countdown <= 0) { race.state = 'race'; race.time = 0; race.events.push({ t: 'go' }); }
+      return;
+    }
+    race.time += dt;
+    const ranked = ranking(race), leaderHuman = ranked.find(c => !c.bot) || ranked[0];
+    const hk = key(race.T, leaderHuman);
+    for (const c of race.cars) {
+      if (c.remote) { remoteStep(race, c, dt); continue; }
+      if (c.bot || c.finished || c.auto) botInput(race, c, dt);
+      else { const inp = inputs[c.player] || {}; c.steer = inp.steer || 0; c.nitroBtn = !!inp.nitro; }
+      let mul = c.skill;
+      if (c.bot) {
+        // la IA se adapta un poco al jugador para que la carrera esté reñida
+        const gap = (hk - key(race.T, c)) / (race.T.N * 0.25);
+        mul *= 1 + Math.max(-0.07, Math.min(0.09, gap * 0.08));
+      }
+      physicsCar(race, c, dt, mul);
+      trackContact(race, c);
+    }
+    collide(race);
+    moveObjects(race, dt);
+    if (race.state === 'race' && race.cars.filter(c => !c.bot).every(c => c.finished || c.gone)) { race.state = 'done'; race.events.push({ t: 'done' }); }
+  }
+
+  // Coche de otro jugador (online): se mueve con su última velocidad conocida y se corrige suavemente hacia
+  // la posición recibida (c.net = {x, z, h, vx, vz, age}), sin física propia.
+  function remoteStep(race, c, dt) {
+    c.x += c.vx * dt; c.z += c.vz * dt;
+    const n = c.net; if (!n) return;
+    n.age = Math.min(0.5, (n.age || 0) + dt);
+    const tx = n.x + n.vx * n.age, tz = n.z + n.vz * n.age, k = Math.min(1, dt * 8);
+    if (Math.hypot(tx - c.x, tz - c.z) > 8) { c.x = tx; c.z = tz; } else { c.x += (tx - c.x) * k; c.z += (tz - c.z) * k; }
+    c.vx += (n.vx - c.vx) * k; c.vz += (n.vz - c.vz) * k; c.h += angDiff(n.h, c.h) * k;
+    c.speed = Math.hypot(c.vx, c.vz);
+  }
+
+  // Tiempo estimado para los que no han terminado cuando se cierra la carrera
+  function results(race) {
+    const T = race.T;
+    return ranking(race).map(c => {
+      if (c.finished) return { c, time: c.finishTime, est: false };
+      const left = (CFG.laps - Math.max(c.lap, 1)) * T.N + (T.N - c.idx);
+      return { c, time: race.time + left / (CFG.vMax * 0.9), est: true };
+    }).sort((a, b) => a.time - b.time);
+  }
+
+  G.Sim = { CFG, TRACKS, buildTrack, nearest, newRace, step, ranking, results, angDiff, rng };
+})(typeof window !== 'undefined' ? window : globalThis);
