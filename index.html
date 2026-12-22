@@ -644,7 +644,6 @@ function handleEvents() {
   const fx = world.fx, me = race.me;
   for (const e of race.events) {
     if (e.t === 'go') showBand('¡YA!', 0.9);
-    else if (e.t === 'lap' && e.c === me) showBand(e.c.lap === CFG.laps ? '¡Última vuelta!' : 'Vuelta ' + e.c.lap + '/' + CFG.laps, 1.4);
     else if (e.t === 'finish' && e.c === me) { showBand('¡Carrera terminada!', 99); finishShown = 2.6; }
     else if (e.t === 'barrel') puff(fx, e.x, e.z, world.theme.smokeOff, 4, 4, 0.8);
     else if (e.t === 'bump') puff(fx, e.x, e.z, 0xffd27a, 3, 6, 0.4);
@@ -686,7 +685,7 @@ function updateCamera(dt) {
   const me = race.me, cam = world.cam;
   const tx = me.x + me.vx * 0.42, tz = me.z + me.vz * 0.42, k = Math.min(1, dt * 3.5);
   cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k;
-  const portrait = camera.aspect < 1, D = portrait ? 92 + (1 - camera.aspect) * 45 : 76, tilt = 57 * Math.PI / 180;
+  const portrait = camera.aspect < 1, D = portrait ? 64 + (1 - camera.aspect) * 30 : 54, tilt = 57 * Math.PI / 180;
   let sx = 0, sz = 0; if (world.shake > 0) { world.shake -= dt; sx = (Math.random() - 0.5) * world.shake * 3; sz = (Math.random() - 0.5) * world.shake * 3; }
   camera.position.set(cam.x + sx, Math.sin(tilt) * D, cam.z + Math.cos(tilt) * D + sz); camera.lookAt(cam.x + sx, 0, cam.z + sz);
   sun.position.set(cam.x - 30, 70, cam.z + 25); sun.target.position.set(cam.x, 0, cam.z); sun.target.updateMatrixWorld();
