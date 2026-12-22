@@ -250,6 +250,7 @@ td:last-child{text-align:right}
 <script src="sim.js"></script>
 <script src="peerjs.min.js"></script>
 <script src="netroom.js"></script>
+<script src="models.js"></script>
 <script src="cars.js"></script>
 <script>
 {
@@ -1017,9 +1018,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
-initScene(); resize(); goHome();
-requestAnimationFrame(frame);
-connectCloud();
+window.Cars.ready.then(() => { initScene(); resize(); goHome(); requestAnimationFrame(frame); connectCloud(); });
 }
 </script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>

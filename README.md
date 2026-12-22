@@ -1,6 +1,6 @@
 # Polvareda
 
-Juego de carreras de derrapes con vista aérea y gráficos low-poly. El coche acelera solo y se maneja con dos botones; derrapar carga el nitro.
+Juego de carreras de derrapes con vista aérea. El coche acelera solo y se maneja con dos botones; derrapar carga el nitro.
 
 - Jugar: https://josut.github.io/polvareda/
 - Online entre teléfonos: botón **Online**, crear sala y pasar el código de 4 letras (hasta 4 jugadores). La conexión es directa entre móviles (WebRTC con PeerJS).
@@ -8,3 +8,5 @@ Juego de carreras de derrapes con vista aérea y gráficos low-poly. El coche ac
 - El progreso se guarda en el propio teléfono.
 
 Usa Three.js r128 y PeerJS 1.5.5 (incluidos en el repositorio).
+
+Modelos de coches: [mintdotgg/free-3d-models](https://github.com/mintdotgg/free-3d-models) (CC0), simplificados.

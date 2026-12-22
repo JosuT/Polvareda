@@ -5,33 +5,33 @@
   // Estadísticas base de 0 a 100. Cada pieza mejora su estadística hasta +20 en 5 niveles.
   // inspo: tipo de coche real en el que se inspira la silueta.
   const CARS = [
-    { id: 'chispa', name: 'Chispa', inspo: 'Mini clásico', color: '#2f8fff', roof: '#ffffff', stats: [38, 62, 70, 40, 35], price: 0,
+    { id: 'chispa', name: 'Chispa', inspo: 'Mini urbano clásico', color: '#d8323f', roof: '#ffffff', stats: [38, 62, 70, 40, 35], price: 0,
       L: 2.9, W: 1.55, body: [[-1.45, .3], [-1.45, .78], [1.3, .8], [1.45, .7], [1.45, .3]], cab: [[-1.3, .78], [-1.2, 1.38], [.55, 1.38], [.8, .8]], wr: .36, wx: .98, extras: ['roofColor'], custom: 'mini' },
-    { id: 'mariquita', name: 'Mariquita', inspo: 'Escarabajo de los 60', color: '#ff3b30', roof: null, stats: [34, 55, 64, 46, 50], price: 0,
+    { id: 'mariquita', name: 'Mariquita', inspo: 'Compacto de los 70', color: '#e3b94a', roof: null, stats: [34, 55, 64, 46, 50], price: 0,
       L: 3.1, W: 1.6, body: [[-1.55, .32], [-1.55, .62], [-1.35, .86], [-0.9, .95], [.9, .95], [1.3, .85], [1.55, .62], [1.55, .32]], cab: [[-1.1, .92], [-.55, 1.42], [.3, 1.44], [.75, .92]], wr: .4, wx: 1.0, extras: ['round', 'fenders'] },
-    { id: 'bisonte', name: 'Bisonte', inspo: 'Muscle car de los 60', color: '#ff8a00', roof: '#1c1d24', stats: [64, 58, 42, 55, 30], price: 2500,
+    { id: 'bisonte', name: 'Bisonte', inspo: 'Muscle car de los 60', color: '#2f4a39', roof: '#1c1d24', stats: [64, 58, 42, 55, 30], price: 2500,
       L: 3.7, W: 1.75, body: [[-1.85, .3], [-1.85, .8], [1.75, .82], [1.85, .7], [1.85, .3]], cab: [[-1.05, .8], [-.55, 1.27], [.3, 1.27], [.75, .8]], wr: .43, wx: 1.18, extras: ['stripes', 'roofColor'] },
-    { id: 'toro', name: 'Toro', inspo: 'Muscle car moderno', color: '#ffd21a', roof: null, stats: [72, 60, 45, 58, 28], price: 6000,
+    { id: 'toro', name: 'Toro', inspo: 'Muscle car moderno', color: '#8d9096', roof: null, stats: [72, 60, 45, 58, 28], price: 6000,
       L: 3.8, W: 1.85, body: [[-1.9, .32], [-1.9, .88], [1.8, .86], [1.9, .72], [1.9, .32]], cab: [[-1.1, .88], [-.6, 1.32], [.25, 1.32], [.85, .88]], wr: .45, wx: 1.22, extras: ['scoop', 'stripes'] },
-    { id: 'mula', name: 'Mula', inspo: 'Pick-up clásica', color: '#19c2a0', roof: '#f2f2f2', stats: [44, 48, 46, 42, 72], price: 1500,
+    { id: 'mula', name: 'Mula', inspo: 'Pick-up de los 80', color: '#e6d3a3', roof: '#f2f2f2', stats: [44, 48, 46, 42, 72], price: 1500,
       L: 3.8, W: 1.8, body: [[-1.9, .38], [-1.9, .95], [1.75, .95], [1.9, .82], [1.9, .38]], cab: [[-.45, .95], [-.4, 1.62], [.55, 1.62], [.75, .95]], wr: .48, wx: 1.2, extras: ['bed', 'roofColor'] },
-    { id: 'jabali', name: 'Jabalí', inspo: 'Pick-up todoterreno', color: '#56607a', roof: null, stats: [56, 52, 48, 50, 92], price: 7000,
+    { id: 'jabali', name: 'Jabalí', inspo: 'Pick-up elevada', color: '#2b2d33', roof: null, stats: [56, 52, 48, 50, 92], price: 7000,
       L: 3.9, W: 1.95, body: [[-1.95, .5], [-1.95, 1.08], [1.8, 1.08], [1.95, .92], [1.95, .5]], cab: [[-.45, 1.08], [-.38, 1.72], [.5, 1.72], [.8, 1.08]], wr: .58, wx: 1.25, extras: ['bed', 'lightbar', 'fenders'] },
-    { id: 'mamut', name: 'Mamut', inspo: 'Todoterreno militar', color: '#8a8f5a', roof: null, stats: [48, 44, 40, 48, 100], price: 9000,
+    { id: 'mamut', name: 'Mamut', inspo: 'Todoterreno militar', color: '#c9ab74', roof: null, stats: [48, 44, 40, 48, 100], price: 9000,
       L: 3.9, W: 2.1, body: [[-1.95, .5], [-1.95, 1.05], [1.6, 1.05], [1.95, .95], [1.95, .5]], cab: [[-1.2, 1.05], [-1.15, 1.6], [.35, 1.6], [.6, 1.05]], wr: .58, wx: 1.25, extras: ['bullbar', 'rack'] },
-    { id: 'zorro', name: 'Zorro', inspo: 'Rally compacto de los 90', color: '#f4f4f0', roof: null, stats: [60, 72, 70, 60, 64], price: 5000,
+    { id: 'zorro', name: 'Zorro', inspo: 'Rally grupo B', color: '#e63b3b', roof: null, stats: [60, 72, 70, 60, 64], price: 5000,
       L: 3.4, W: 1.75, body: [[-1.7, .32], [-1.7, .85], [1.55, .82], [1.7, .7], [1.7, .32]], cab: [[-1.55, .85], [-1.35, 1.36], [.35, 1.36], [.85, .82]], wr: .42, wx: 1.08, extras: ['wing', 'fenders', 'stripesRally'] },
-    { id: 'grulla', name: 'Grulla', inspo: 'Coupé japonés de los 80', color: '#e8e8e8', roof: '#1c1d24', stats: [55, 60, 80, 56, 36], price: 3500,
+    { id: 'grulla', name: 'Grulla', inspo: 'Compacto deportivo de los 80', color: '#eeeeee', roof: '#1c1d24', stats: [55, 60, 80, 56, 36], price: 3500,
       L: 3.5, W: 1.65, body: [[-1.75, .3], [-1.75, .8], [1.6, .72], [1.75, .58], [1.75, .3]], cab: [[-1.3, .8], [-.95, 1.25], [.15, 1.27], [.75, .76]], wr: .4, wx: 1.1, extras: ['twoTone', 'popup'] },
-    { id: 'halcon', name: 'Halcón', inspo: 'Coupé japonés de los 70', color: '#2a9df4', roof: null, stats: [62, 58, 66, 54, 34], price: 4000,
+    { id: 'halcon', name: 'Halcón', inspo: 'Coupé japonés de los 70', color: '#eeeeea', roof: null, stats: [62, 58, 66, 54, 34], price: 4000,
       L: 3.95, W: 1.62, body: [[-1.97, .3], [-1.97, .82], [1.97, .8], [1.97, .3]], cab: [[-1.3, .82], [-.9, 1.28], [-.1, 1.28], [.5, .82]], wr: .36, wx: 1.22, extras: [], custom: 'hako' },
-    { id: 'tejon', name: 'Tejón', inspo: 'Coupé alemán de motor trasero', color: '#9b5cff', roof: null, stats: [70, 74, 62, 58, 32], price: 8000,
+    { id: 'tejon', name: 'Tejón', inspo: 'Coupé tuning de los 90', color: '#3f7fe0', roof: null, stats: [70, 74, 62, 58, 32], price: 8000,
       L: 3.5, W: 1.75, body: [[-1.75, .32], [-1.75, .72], [-1.3, .9], [1.45, .78], [1.75, .6], [1.75, .32]], cab: [[-1.35, .88], [-.75, 1.3], [.1, 1.3], [.6, .8]], wr: .42, wx: 1.08, extras: ['round', 'whaletail'] },
-    { id: 'rayo', name: 'Rayo', inspo: 'Superdeportivo en cuña', color: '#ff3b30', roof: null, stats: [88, 78, 60, 70, 18], price: 15000,
+    { id: 'rayo', name: 'Rayo', inspo: 'Deportivo en cuña de los 80', color: '#eeeef0', roof: null, stats: [88, 78, 60, 70, 18], price: 15000,
       L: 3.9, W: 1.95, body: [[-1.95, .3], [-1.95, .8], [-1.0, .82], [1.8, .5], [1.95, .42], [1.95, .3]], cab: [[-.85, .82], [-.55, 1.12], [.15, 1.12], [.85, .66]], wr: .42, wx: 1.25, extras: ['wing'] },
-    { id: 'cometa', name: 'Cometa', inspo: 'GT de competición', color: '#2fbf71', roof: null, stats: [84, 76, 74, 66, 20], price: 13000,
+    { id: 'cometa', name: 'Cometa', inspo: 'GT de competición', color: '#f07030', roof: null, stats: [84, 76, 74, 66, 20], price: 13000,
       L: 3.9, W: 1.95, body: [[-1.95, .3], [-1.95, .82], [-.8, .86], [1.75, .58], [1.95, .45], [1.95, .3]], cab: [[-.85, .86], [-.5, 1.18], [.2, 1.18], [.9, .7]], wr: .44, wx: 1.25, extras: ['bigWing', 'splitter', 'stripes'] },
-    { id: 'duna', name: 'Duna', inspo: 'Buggy de rally raid', color: '#ffb800', roof: null, stats: [66, 64, 56, 60, 96], price: 11000,
+    { id: 'duna', name: 'Duna', inspo: 'Buggy de dunas', color: '#f08a20', roof: null, stats: [66, 64, 56, 60, 96], price: 11000,
       L: 3.9, W: 2.0, body: [[-1.6, .55], [-1.75, .95], [1.5, .95], [1.95, .7], [1.75, .55]], cab: [[-.9, .95], [-.7, 1.6], [.3, 1.6], [.7, .95]], wr: .6, wx: 1.3, extras: ['cage', 'lightbar', 'fenders'] },
   ];
   const STAT_NAMES = ['Velocidad', 'Aceleración', 'Manejo', 'Nitro', 'Fuera de pista'];
@@ -220,8 +220,73 @@
     return { flame, core };
   }
 
+  // ---------- Modelos realistas (models.js, CC0) ----------
+  // Cada modelo es una sola malla con su textura. La pintura se cambia recoloreando los píxeles de la carrocería.
+  const imgs = {}, geos = {}, texs = {};
+  // Color de la carrocería en la textura original, cuando no coincide con spec.color.
+  // [color, margen de brillo para colores neutros, altura mínima (0-1) para no pintar ruedas]
+  const BASE = { bisonte: ['#34413b'], toro: ['#5c5e63', .36, .3], mula: ['#ceb997'], mamut: ['#b6a17e', 0, .12], jabali: ['#2b2d33', .17, .5], tejon: ['#6c95cf'], duna: ['#e76826'] };
+  const ready = Promise.all(Object.keys(G.CarModels || {}).map(id => new Promise(res => {
+    const im = new Image(); im.onload = () => { imgs[id] = im; res(); }; im.onerror = () => res(); im.src = G.CarModels[id].t;
+  })));
+  function bytes(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
+  function hsv(r, g, b) { const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); let h = 0; if (d) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, mx ? d / mx : 0, mx / 255]; }
+  function paintTex(T, id, color) {
+    const spec = CARS.find(c => c.id === id), orig = !color || color.toLowerCase() === spec.color.toLowerCase();
+    const key = id + (orig ? '' : color); if (texs[key]) return texs[key];
+    const im = imgs[id], cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+    const x = cv.getContext('2d'); x.drawImage(im, 0, 0);
+    if (!orig) {
+      const d = x.getImageData(0, 0, cv.width, cv.height), a = d.data, cfg = BASE[id] || [], B = hsv(...hex(cfg[0] || spec.color)), P = hex(color), mask = cfg[2] ? heightMask(id, cfg[2], cv.width, cv.height) : null;
+      for (let i = 0; i < a.length; i += 4) {
+        const h = hsv(a[i], a[i + 1], a[i + 2]);
+        if (mask && !mask[i + 3]) continue;
+        const body = B[1] > 0.15 ? Math.abs(((h[0] - B[0] + 540) % 360) - 180) < 28 && h[1] > B[1] * 0.45 && h[2] > B[2] * 0.35 : h[1] < 0.3 && Math.abs(h[2] - B[2]) < (cfg[1] || 0.22);
+        if (!body) continue;
+        const k = Math.min(1.25, h[2] / Math.max(0.2, B[2]));
+        a[i] = P[0] * k; a[i + 1] = P[1] * k; a[i + 2] = P[2] * k;
+      }
+      x.putImageData(d, 0, 0);
+    }
+    const t = new T.CanvasTexture(cv); t.flipY = false; t.anisotropy = 4; return (texs[key] = t);
+  }
+  // Zonas de la textura que usan las partes de la malla por encima de cierta altura
+  function heightMask(id, min, w, h) {
+    const m = G.CarModels[id], p = new Int16Array(bytes(m.p)), u = new Uint16Array(bytes(m.u)), idx = new Uint16Array(bytes(m.i));
+    let top = 0; for (let i = 1; i < p.length; i += 3) top = Math.max(top, p[i]);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext('2d');
+    x.fillStyle = x.strokeStyle = '#000'; x.lineWidth = 2;
+    for (let t = 0; t < idx.length; t += 3) {
+      const v = [idx[t], idx[t + 1], idx[t + 2]]; if ((p[v[0] * 3 + 1] + p[v[1] * 3 + 1] + p[v[2] * 3 + 1]) / 3 < min * top) continue;
+      x.beginPath(); v.forEach((k, j) => x[j ? 'lineTo' : 'moveTo'](u[k * 2] / 65535 * w, u[k * 2 + 1] / 65535 * h)); x.closePath(); x.fill(); x.stroke();
+    }
+    return x.getImageData(0, 0, w, h).data;
+  }
+  function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+  function geometry(T, id) {
+    if (geos[id]) return geos[id];
+    const m = G.CarModels[id], qp = new Int16Array(bytes(m.p)), qu = new Uint16Array(bytes(m.u));
+    const pos = new Float32Array(qp.length), uv = new Float32Array(qu.length);
+    let len = 0; for (let i = 2; i < qp.length; i += 3) len = Math.max(len, Math.abs(qp[i]));
+    const k = 3.3 / (2 * len);
+    // el modelo mira hacia z; el juego, hacia +x
+    for (let i = 0; i < qp.length; i += 3) { pos[i] = qp[i + 2] * k; pos[i + 1] = qp[i + 1] * k; pos[i + 2] = -qp[i] * k; }
+    for (let i = 0; i < qu.length; i++) uv[i] = qu[i] / 65535;
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    g.setIndex(new T.BufferAttribute(new Uint16Array(bytes(m.i)), 1)); g.computeVertexNormals();
+    return (geos[id] = g);
+  }
+  function buildModel(T, spec, color) {
+    const g = new T.Group(), body = new T.Group();
+    const mesh = new T.Mesh(geometry(T, spec.id), new T.MeshPhongMaterial({ map: paintTex(T, spec.id, color), shininess: 35, specular: 0x2a2a2a }));
+    mesh.castShadow = true; body.add(mesh);
+    return finish(T, g, body, 3.3, 1);
+  }
+
   // Devuelve un grupo con el morro hacia +x. userData.body es la carrocería (para inclinarla) y flame/core el nitro.
   function buildCar(T, spec, color, roofColor) {
+    if (G.CarModels && G.CarModels[spec.id] && imgs[spec.id]) return buildModel(T, spec, color);
     if (spec.custom === 'mini') return buildMini(T, spec, color, roofColor);
     if (spec.custom === 'hako') return buildHako(T, spec, color);
     const M = mats(T, color), g = new T.Group(), body = new T.Group(), ex = spec.extras || [];
@@ -295,5 +360,5 @@
     };
   }
 
-  G.Cars = { CARS, STAT_NAMES, PAINTS, buildCar, physics };
+  G.Cars = { ready, CARS, STAT_NAMES, PAINTS, buildCar, physics };
 })(typeof window !== 'undefined' ? window : globalThis);
