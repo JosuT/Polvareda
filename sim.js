@@ -29,12 +29,12 @@
   // Cada pista es un circuito cerrado de puntos de control; se suaviza con una spline Catmull-Rom.
   const TRACKS = [
     {
-      id: 'pradera', name: 'Pradera', theme: 'meadow', w: 18, scale: 0.72, seed: 7,
+      id: 'pradera', name: 'Pradera', theme: 'meadow', w: 13, scale: 0.72, seed: 7,
       pts: [[0, 0], [45, -2], [80, -14], [96, -40], [84, -64], [52, -70], [36, -92], [50, -118], [88, -124], [122, -108],
             [134, -76], [152, -44], [150, -6], [126, 26], [92, 32], [64, 44], [34, 62], [-4, 60], [-34, 44], [-42, 16], [-26, 2]],
     },
     {
-      id: 'canon', name: 'Cañón', theme: 'desert', w: 18, scale: 0.72, seed: 21,
+      id: 'canon', name: 'Cañón', theme: 'desert', w: 13, scale: 0.72, seed: 21,
       pts: [[0, 0], [40, 4], [70, 22], [78, 52], [60, 76], [28, 78], [10, 100], [24, 126], [62, 132], [98, 116], [118, 86],
             [146, 70], [170, 44], [162, 10], [134, -8], [112, -34], [80, -52], [44, -44], [14, -46], [-18, -40], [-34, -16], [-24, 0]],
     },

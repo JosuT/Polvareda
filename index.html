@@ -39,12 +39,12 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 
 /* Controles táctiles */
 #touch{position:fixed;inset:auto 0 0 0;height:46%;pointer-events:none}
-.tb{position:absolute;bottom:16px;width:min(26vw,130px);height:min(26vw,130px);border-radius:22px;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);pointer-events:auto;display:grid;place-items:center;font-size:44px;font-weight:800;touch-action:none}
+.tb{position:absolute;bottom:16px;width:min(20vw,96px);height:min(20vw,96px);border-radius:18px;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);pointer-events:auto;display:grid;place-items:center;font-size:34px;font-weight:800;touch-action:none}
 .tb.on{background:rgba(255,255,255,.42)}
 #bl{left:14px}#br{right:14px}
-.nb{position:absolute;bottom:calc(min(26vw,130px) + 30px);width:64px;height:64px;border-radius:50%;background:rgba(255,106,26,.25);border:2px solid rgba(255,184,0,.6);pointer-events:auto;font-weight:800;font-size:22px;touch-action:none}
+.nb{position:absolute;bottom:calc(min(20vw,96px) + 26px);width:58px;height:58px;border-radius:50%;background:rgba(255,106,26,.25);border:2px solid rgba(255,184,0,.6);pointer-events:auto;font-weight:800;font-size:22px;touch-action:none}
 .nb.ready{background:var(--acc);box-shadow:0 0 18px var(--acc2)}
-#nl{left:28px}#nr{right:28px}
+#nl{left:calc(14px + (min(20vw,96px) - 58px) / 2)}#nr{right:calc(14px + (min(20vw,96px) - 58px) / 2)}
 @media (hover:hover) and (pointer:fine){#touch{opacity:.55}}
 
 /* Barra superior de recursos */
@@ -685,7 +685,7 @@ function updateCamera(dt) {
   const me = race.me, cam = world.cam;
   const tx = me.x + me.vx * 0.42, tz = me.z + me.vz * 0.42, k = Math.min(1, dt * 3.5);
   cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k;
-  const portrait = camera.aspect < 1, D = portrait ? 64 + (1 - camera.aspect) * 30 : 54, tilt = 57 * Math.PI / 180;
+  const portrait = camera.aspect < 1, D = portrait ? 47 + (1 - camera.aspect) * 22 : 40, tilt = 57 * Math.PI / 180;
   let sx = 0, sz = 0; if (world.shake > 0) { world.shake -= dt; sx = (Math.random() - 0.5) * world.shake * 3; sz = (Math.random() - 0.5) * world.shake * 3; }
   camera.position.set(cam.x + sx, Math.sin(tilt) * D, cam.z + Math.cos(tilt) * D + sz); camera.lookAt(cam.x + sx, 0, cam.z + sz);
   sun.position.set(cam.x - 30, 70, cam.z + 25); sun.target.position.set(cam.x, 0, cam.z); sun.target.updateMatrixWorld();
