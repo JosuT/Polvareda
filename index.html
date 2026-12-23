@@ -64,8 +64,8 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 #carTag b{display:block;font-size:20px}
 #carTag small{color:var(--muted)}
 #homeBottom{display:grid;gap:10px;width:min(820px,100%);margin:0 auto}
-.tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.tr{background:var(--card2);border-radius:14px;padding:6px 8px;text-align:left;border:3px solid transparent;display:flex;gap:8px;align-items:center}
+.tracks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tr{background:var(--card2);border-radius:14px;padding:6px 8px;text-align:center;border:3px solid transparent;display:flex;flex-direction:column;gap:4px;align-items:center}
 .tr[aria-pressed=true]{border-color:var(--acc)}
 .tr svg{width:64px;height:48px;flex:none;border-radius:8px}
 .tr b{display:block}
@@ -251,6 +251,7 @@ td:last-child{text-align:right}
 <script src="peerjs.min.js"></script>
 <script src="netroom.js"></script>
 <script src="models.js"></script>
+<script src="scenery.js"></script>
 <script src="cars.js"></script>
 <script>
 {
@@ -372,6 +373,7 @@ function scatter(T, theme, r, group) {
     spots.push([x, z]);
   }
   const desert = theme === THEMES.desert, d = new THREE.Object3D();
+  if (!desert && window.SceneryModels) { meadowScenery(T, spots, r, group); return; }
   const trees = spots.filter((s, i) => i % 3 !== 0), rocks = spots.filter((s, i) => i % 3 === 0);
   if (!desert) {
     const leaf = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 4.6, 7), lambert(0xffffff, true), trees.length);
@@ -395,6 +397,58 @@ function scatter(T, theme, r, group) {
   const rk = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.2, 0), lambert(theme.rock, true), rocks.length);
   rocks.forEach((s, i) => { const k = 0.6 + r() * 1.6; d.position.set(s[0], 0.5 * k, s[1]); d.scale.set(k * (0.8 + r() * 0.5), k * 0.75, k); d.rotation.set(r(), r() * 6, r()); d.updateMatrix(); rk.setMatrixAt(i, d.matrix); });
   rk.castShadow = true; group.add(rk);
+}
+
+// Decorado realista (scenery.js, modelos CC0 con color por vértice) para los circuitos de hierba
+const sceneryCache = {};
+function sceneryModel(id) {
+  if (sceneryCache[id]) return sceneryCache[id];
+  const m = window.SceneryModels[id];
+  const bytes = b => { const a = atob(b), u = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) u[i] = a.charCodeAt(i); return u.buffer; };
+  const g = new THREE.BufferGeometry(), pos = Float32Array.from(new Int16Array(bytes(m.p)), v => v / 32000);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(bytes(m.c)), 3, true));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(m.i)), 1)); g.computeVertexNormals();
+  return (sceneryCache[id] = { g, m: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) });
+}
+// Coloca copias de un modelo: items = [x, z, tamaño, giro]
+function place(group, id, items) {
+  if (!items.length) return;
+  const M = sceneryModel(id), mesh = new THREE.InstancedMesh(M.g, M.m, items.length), d = new THREE.Object3D();
+  items.forEach(([x, z, k, a], i) => { d.position.set(x, 0, z); d.scale.set(k, k, k); d.rotation.set(0, a, 0); d.updateMatrix(); mesh.setMatrixAt(i, d.matrix); });
+  mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
+}
+// Busca un hueco a una distancia dada del asfalto, en el exterior de un punto del circuito
+function roadside(T, f, out) {
+  const i = Math.floor(f * T.N) % T.N;
+  for (const s of [1, -1]) {
+    const x = T.x[i] + T.nx[i] * s * out, z = T.z[i] + T.nz[i] * s * out;
+    if (S.nearest(T, x, z, -1).d > out - 1) return [x, z, i, s];
+  }
+  return null;
+}
+function meadowScenery(T, spots, r, group) {
+  const big = [], add = (id, f, out, size) => {
+    const p = roadside(T, f, out); if (!p) return;
+    const [x, z, i, s] = p;
+    if (big.some(b => Math.hypot(b.x - x, b.z - z) < (b.size + size) * 0.55)) return;
+    // la cara del modelo (eje z) mira hacia la pista
+    big.push({ id, x, z, size, a: Math.atan2(-T.nx[i] * s, -T.nz[i] * s) });
+  };
+  add('stand', 0.03, T.wall + 6, 16); add('stand', 0.965, T.wall + 6, 16);
+  add('barn', 0.3, T.wall + 11, 13); add('mill', 0.55, T.wall + 8, 14); add('barn', 0.76, T.wall + 11, 13);
+  for (const id of ['stand', 'barn', 'mill']) place(group, id, big.filter(b => b.id === id).map(b => [b.x, b.z, b.size, b.a]));
+  const hay = [];
+  for (let f = 0.14; f < 0.9; f += 0.11) { const p = roadside(T, f, T.wall + 2); if (p) for (let k = -1; k <= 1; k++) hay.push([p[0] + T.tx[p[2]] * k * 1.7, p[1] + T.tz[p[2]] * k * 1.7, 1.5, -Math.atan2(T.tz[p[2]], T.tx[p[2]])]); }
+  place(group, 'hay', hay);
+  const free = spots.filter(([x, z]) => !big.some(b => Math.hypot(b.x - x, b.z - z) < b.size * 0.7));
+  const kinds = { pine: [], oak: [], bush: [] };
+  free.forEach(([x, z], i) => {
+    const id = i % 7 < 3 ? 'pine' : i % 7 < 5 ? 'oak' : 'bush';
+    const size = id === 'pine' ? 5 + r() * 3 : id === 'oak' ? 4.5 + r() * 2 : 1.6 + r() * 1.2;
+    kinds[id].push([x, z, size, r() * 6.28]);
+  });
+  for (const id in kinds) place(group, id, kinds[id]);
 }
 
 function walls(T, theme, group) {
