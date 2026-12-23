@@ -46,15 +46,16 @@
     {
       // Trazado dibujado a mano por Josu: coordenadas en píxeles de la foto, giradas para que se lea "INICIO – FIN".
       // bridges/jump se indican por número de punto de control.
-      id: 'revirado', name: 'Revirado', theme: 'meadow', w: 13, scale: 0.15, seed: 51, laps: 2,
-      pts: [[800, 912], [735, 908], [690, 885], [657, 820], [653, 740], [660, 660], [672, 590], [655, 545], [625, 485], [565, 405], [520, 320], [495, 235], [510, 150], [565, 119],
-        [640, 140], [690, 200], [740, 300], [800, 420], [840, 458], [900, 470], [1000, 474], [1070, 492], [1135, 512], [1230, 532], [1340, 546], [1400, 485], [1385, 390], [1320, 305],
-        [1215, 275], [1100, 272], [1075, 320], [1068, 400], [1071, 490], [1074, 580], [1092, 690], [1130, 800], [1168, 890], [1165, 935], [1115, 990], [1078, 1075], [1063, 1200],
+      id: 'revirado', name: 'Revirado', theme: 'circuit', w: 13, scale: 0.15, seed: 51, laps: 2,
+      // La recta de salida es más larga que en el dibujo, para que quepa la parrilla detrás de la línea.
+      pts: [[700, 912], [620, 912], [535, 905], [490, 880], [457, 820], [453, 740], [460, 660], [472, 590], [455, 545], [425, 485], [365, 405], [320, 320], [295, 235], [310, 150], [365, 119],
+        [440, 140], [490, 200], [540, 300], [600, 420], [645, 458], [760, 470], [880, 472], [1000, 474], [1070, 492], [1135, 512], [1230, 532], [1340, 546], [1400, 485], [1385, 390], [1320, 305],
+        [1215, 270], [1125, 274], [1082, 322], [1069, 400], [1071, 490], [1074, 580], [1092, 690], [1130, 800], [1168, 890], [1165, 935], [1115, 990], [1078, 1075], [1063, 1200],
         [1052, 1320], [1046, 1450], [1045, 1540], [1062, 1600], [1135, 1690], [1130, 1780], [1095, 1815], [1045, 1880], [1028, 1940], [1038, 2010], [1075, 2065], [1155, 2108],
         [1235, 2080], [1272, 2040], [1298, 1940], [1315, 1790], [1305, 1645], [1230, 1570], [1145, 1495], [1055, 1410], [960, 1322], [860, 1258], [780, 1195], [720, 1140],
         [660, 1128], [610, 1150], [587, 1235], [588, 1330], [592, 1400], [583, 1600], [590, 1670], [650, 1728], [720, 1737], [780, 1720], [825, 1660], [845, 1550], [850, 1365],
-        [866, 1225], [876, 1100], [878, 960], [855, 925]].map(([px, py]) => [py - 912, 800 - px]),
-      bridges: [32], jump: { from: 59, to: 61, land: 62 },
+        [866, 1225], [876, 1100], [878, 970], [850, 918], [790, 912]].map(([px, py]) => [py - 912, 800 - px]),
+      bridges: [34], jump: { from: 61, to: 63, land: 64 },
     },
   ];
 
@@ -94,9 +95,19 @@
     }
     const T = { def, N, x: xs, z: zs, tx, tz, nx, nz, curv, w: def.w, half: def.w / 2, wall: def.w / 2 + CFG.shoulder };
     T.laps = def.laps || CFG.laps;
+    T.kerb = kerbs(T);
     heights(T, at);
     T.objects = placeObjects(T).filter(o => clearSpot(T, o.x, o.z));
     return T;
+  }
+
+  // Pianos en el interior de las curvas (solo circuitos de asfalto): 1 a la izquierda, -1 a la derecha, 0 sin piano
+  function kerbs(T) {
+    const N = T.N, k = new Int8Array(N); if (T.def.theme !== 'circuit') return k;
+    for (let i = 0; i < N; i++) if (Math.abs(T.curv[i]) > 0.022) for (let d = -4; d <= 4; d++) { const j = (i + d + N) % N; if (!k[j] || !d) k[j] = Math.sign(T.curv[i]); }
+    // fuera los trocitos sueltos en curvas que casi no lo son
+    for (let i = 0; i < N; i++) if (k[i] && !k[(i - 1 + N) % N]) { let n = 0; while (n < N && k[(i + n) % N]) n++; if (n < 15) for (let d = 0; d < n; d++) k[(i + d) % N] = 0; }
+    return k;
   }
 
   // Alturas: puentes donde el trazado se cruza y un salto. y[i] es la altura, air[i] marca el vuelo
@@ -146,6 +157,7 @@
   // Barriles sueltos en las rectas y pilas de neumáticos en el interior de las curvas cerradas.
   function placeObjects(T) {
     const r = rng(T.def.seed), objs = [];
+    if (T.def.theme === 'circuit') return objs; // pista limpia: los neumáticos van contra las barreras
     // Pilas de neumáticos: máximos locales de curvatura
     for (let i = 0; i < T.N; i++) {
       const c = T.curv[i];
@@ -259,7 +271,7 @@
   function trackContact(race, c) {
     const T = race.T, n = nearest(T, c.x, c.z, c.idx);
     const prev = c.idx; c.idx = n.i;
-    c.off = Math.abs(n.lat) > T.half + 0.3;
+    c.off = Math.abs(n.lat) > T.half + (T.kerb[n.i] && T.kerb[n.i] === Math.sign(n.lat) ? 1.6 : 0.3); // el piano no frena
     if (Math.abs(n.lat) > T.wall - CFG.carR) {
       const s = Math.sign(n.lat), over = Math.abs(n.lat) - (T.wall - CFG.carR);
       const nx = T.nx[n.i] * s, nz = T.nz[n.i] * s;
