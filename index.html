@@ -65,7 +65,7 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 #carTag b{display:block;font-size:20px}
 #carTag small{color:var(--muted)}
 #homeBottom{display:grid;gap:10px;width:min(820px,100%);margin:0 auto}
-.tracks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tracks{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(80px,1fr);gap:8px;overflow-x:auto;scrollbar-width:none}
 .tr{background:var(--card2);border-radius:14px;padding:6px 8px;text-align:center;border:3px solid transparent;display:flex;flex-direction:column;gap:4px;align-items:center}
 .tr[aria-pressed=true]{border-color:var(--acc)}
 .tr svg{width:64px;height:48px;flex:none;border-radius:8px}
@@ -348,7 +348,8 @@ let scene, camera, sun, world = null, show = null;
 const THEMES = {
   meadow: { ground: 0x8ccf5a, shoulder: 0xd8b98c, road: 0x3c4050, wallA: 0x9a6a44, wallB: 0x7a5234, leaf: [0x4f9a3a, 0x3d8030, 0x63aa42], trunk: 0x7a5234, rock: 0xbab4cc, smokeOff: 0xb7905e, bg: 0x8ccf5a },
   desert: { ground: 0xefb699, shoulder: 0xe4a582, road: 0x3e4253, wallA: 0xe0353b, wallB: 0xf6f2ea, leaf: [0x5c9e4a, 0x4b8a3c, 0x6fb055], trunk: 0x9a6a44, rock: 0xe39a80, smokeOff: 0xf0c9ad, bg: 0xefb699 },
-  circuit: { ground: 0x4f853c, shoulder: 0x5c9147, road: 0x3a3d45, wallA: 0xe9ecf0, wallB: 0xaeb4bd, leaf: [0x4f9a3a, 0x3d8030, 0x63aa42], trunk: 0x7a5234, rock: 0xbab4cc, smokeOff: 0xd6c39a, bg: 0x4f853c, gravel: 0xbda878, side: 0xa7abb2 },
+  circuit: { ground: 0x4f853c, shoulder: 0x5c9147, road: 0x3a3d45, wallA: 0xe9ecf0, wallB: 0xaeb4bd, leaf: [0x4f9a3a, 0x3d8030, 0x63aa42], trunk: 0x7a5234, rock: 0xbab4cc, smokeOff: 0xd6c39a, bg: 0x4f853c, gravel: 0xbda878, side: 0xa7abb2, race: true },
+  dunes: { ground: 0xc59660, shoulder: 0xb0804e, road: 0x41444c, wallA: 0xf3efe6, wallB: 0xc8452f, leaf: [0x5c9e4a, 0x4b8a3c, 0x6fb055], trunk: 0x9a6a44, rock: 0xb8794f, smokeOff: 0xe6c394, bg: 0xc59660, gravel: 0xcfae78, side: 0xb98a5c, race: true },
 };
 function lambert(c, flat) { return flat ? new THREE.MeshPhongMaterial({ color: c, flatShading: true, shininess: 0, specular: 0x000000 }) : new THREE.MeshLambertMaterial({ color: c }); }
 function carColor(id) { const o = save.owned[id]; const car = byId(id); return o && o.paint >= 0 ? PAINTS[o.paint] : car.color; }
@@ -393,7 +394,7 @@ function scatter(T, theme, r, group) {
     spots.push([x, z]);
   }
   const desert = theme === THEMES.desert, d = new THREE.Object3D();
-  if (theme === THEMES.circuit) { circuitScenery(T, spots, r, group); return; }
+  if (theme.race) { circuitScenery(T, spots, r, group); return; }
   if (!desert && window.SceneryModels) { meadowScenery(T, spots, r, group); return; }
   const trees = spots.filter((s, i) => i % 3 !== 0), rocks = spots.filter((s, i) => i % 3 === 0);
   if (!desert) {
@@ -501,6 +502,26 @@ function hoarding(text, back, ink) {
   x.fillStyle = back; x.fillRect(0, 0, 512, 80); x.fillStyle = ink; x.font = 'bold 54px Rubik, sans-serif'; x.textAlign = 'center'; x.fillText(text, 256, 60);
   return new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) });
 }
+// Toldos a rayas sobre la parte alta de las gradas
+function awnings(stands, group) {
+  const post = lambert(0xe8e2d4, true), cloth = [lambert(0xc8452f), lambert(0xf7efe0)];
+  for (const [x, z, w, a] of stands) {
+    const g = new THREE.Group(), n = 8, y = w * 0.37 + 2.2;
+    for (let i = 0; i < n; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry((w + 1) / n, 0.14, w * 0.27), cloth[i % 2]); b.position.set((i - (n - 1) / 2) * (w + 1) / n, y, -w * 0.12); b.rotation.x = -0.16; b.castShadow = true; g.add(b); }
+    for (const u of [-1, 1]) for (const v of [-0.23, 0]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, y, 6), post); b.position.set(u * w * 0.5, y / 2, v * w); b.castShadow = true; g.add(b); }
+    g.position.set(x, 0, z); g.rotation.y = a; group.add(g);
+  }
+}
+// Piezas grandes repartidas junto a la pista: casas de adobe, depósitos, camiones y agujas de roca
+function desertProps(T, fits, face, group) {
+  if (!window.SceneryModels) return;
+  const items = {}, list = [['adobe', 12], ['spire', 11], ['tanker', 8], ['spire', 14], ['tower', 9], ['adobe', 10]];
+  for (let n = 0, i = 20; i < T.N - 20; i += 24) {
+    const [id, w] = list[n % list.length];
+    for (const s of [1, -1]) { const p = fits(i, s, T.wall + 3 + w * 0.5, w, w); if (!p) continue; (items[id] = items[id] || []).push([p[0], p[1], w, face(p[2], s) + (id === 'tanker' ? Math.PI / 2 : 0)]); n++; break; }
+  }
+  for (const id in items) place(group, id, items[id]);
+}
 function circuitScenery(T, spots, r, group) {
   const N = T.N, at = i => ((Math.round(i) % N) + N) % N, used = [];
   const spot = (i, s, out) => { i = at(i); return [T.x[i] + T.nx[i] * s * out, T.z[i] + T.nz[i] * s * out, i]; };
@@ -526,6 +547,7 @@ function circuitScenery(T, spots, r, group) {
     if (stand(i, -T.kerb[i], 14)) taken.push(i);
   }
   if (window.SceneryModels) place(group, 'stand', stands);
+  if (T.def.theme === 'dunes') { awnings(stands, group); desertProps(T, fits, face, group); }
   // Público
   const seats = [], shirts = [0xe23b3b, 0xf4f4f4, 0x2f6fd0, 0xf5c518, 0xff6a1a, 0x2c2f38, 0x3aa35b], o = new THREE.Object3D();
   for (const [x, z, w, a] of stands) for (let row = 0; row < 5; row++) for (let c = 0; c < 14; c++) if (r() < 0.7) {
@@ -545,7 +567,7 @@ function circuitScenery(T, spots, r, group) {
   tyres.forEach(([x, z], i) => { for (let k = 0; k < 2; k++) { d.position.set(x, 0.22 + k * 0.45, z); d.updateMatrix(); tm.setMatrixAt(i * 2 + k, d.matrix); tm.setColorAt(i * 2 + k, new THREE.Color(k ? [0xe23b3b, 0xf4f4f4][(i >> 1) % 2] : 0x24262c)); } });
   tm.castShadow = true; group.add(tm);
   // Vallas publicitarias en las rectas
-  const ads = [hoarding('POLVAREDA', '#ff6a1a', '#fff'), hoarding('REVIRADO', '#17408b', '#fff'), hoarding('DERRAPE', '#f5c518', '#111')], back = lambert(0x6d727b, true), adG = new THREE.BoxGeometry(9, 1.5, 0.25);
+  const ads = [hoarding('POLVAREDA', '#ff6a1a', '#fff'), hoarding(T.def.name.toUpperCase(), '#17408b', '#fff'), hoarding('DERRAPE', '#f5c518', '#111')], back = lambert(0x6d727b, true), adG = new THREE.BoxGeometry(9, 1.5, 0.25);
   let n = 0;
   for (let i = 12; i < N - 12; i += 11) for (const s of [1, -1]) {
     if (T.kerb[at(i)] || T.kerb[at(i - 5)] || T.kerb[at(i + 5)] || T.y[at(i)] > 0.1) continue;
@@ -568,6 +590,16 @@ function circuitScenery(T, spots, r, group) {
   }
   // Pocos árboles, lejos de la pista
   if (!window.SceneryModels) return;
+  if (T.def.theme === 'dunes') {
+    const kinds = { saguaro: [], sandrock: [], acacia: [] };
+    spots.forEach(([x, z], i) => {
+      const id = ['saguaro', 'sandrock', 'acacia', 'saguaro', 'sandrock', 'sandrock'][i % 6], size = id === 'saguaro' ? 3.5 + r() * 2.5 : id === 'acacia' ? 6 + r() * 3 : 1.5 + r() * r() * 6;
+      if (S.nearest(T, x, z, -1).d < T.wall + 2 + size * 0.6 || used.some(u => Math.hypot(u[0] - x, u[1] - z) < u[2] * 0.6 + size * 0.5)) return;
+      kinds[id].push([x, z, size, r() * 6.28]);
+    });
+    for (const id in kinds) place(group, id, kinds[id]);
+    return;
+  }
   const kinds = { pine: [], oak: [], bush: [] };
   spots.forEach(([x, z], i) => {
     if (S.nearest(T, x, z, -1).d < T.wall + 11 || used.some(u => Math.hypot(u[0] - x, u[1] - z) < u[2] * 0.6 + 4)) return;
@@ -663,7 +695,7 @@ function buildWorld(race, looks) {
     const keep = i => !!T.over[i] === over;
     const parts = [ribbon(T, -T.wall - 0.5, -T.half, 0.015, theme.shoulder, keep), ribbon(T, T.half, T.wall + 0.5, 0.015, theme.shoulder, keep), ribbon(T, -T.half, T.half, 0.02, theme.road, keep),
       ribbon(T, -T.half, -T.half + 0.35, 0.025, 0xe9e6dc, keep), ribbon(T, T.half - 0.35, T.half, 0.025, 0xe9e6dc, keep), sides(T, theme.side || (theme.wallB === 0xf6f2ea ? 0xc98a6c : 0xa9825c), keep)];
-    if (theme === THEMES.circuit) parts.push(...gravel(T, theme.gravel, keep), kerbMesh(T, keep));
+    if (theme.race) parts.push(...gravel(T, theme.gravel, keep), kerbMesh(T, keep));
     group.add(...parts); const w = walls(T, theme, group, over);
     if (over) for (const m of parts.concat(w)) { m.material.transparent = true; fade.push(m.material); }
   }

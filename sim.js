@@ -46,7 +46,7 @@
     {
       // Trazado dibujado a mano por Josu: coordenadas en píxeles de la foto, giradas para que se lea "INICIO – FIN".
       // bridges/jump se indican por número de punto de control.
-      id: 'revirado', name: 'Revirado', theme: 'circuit', w: 13, scale: 0.15, seed: 51, laps: 2,
+      id: 'revirado', name: 'Revirado', theme: 'circuit', kerbs: true, w: 13, scale: 0.15, seed: 51, laps: 2,
       // La recta de salida es más larga que en el dibujo, para que quepa la parrilla detrás de la línea.
       pts: [[700, 912], [620, 912], [535, 905], [490, 880], [457, 820], [453, 740], [460, 660], [472, 590], [455, 545], [425, 485], [365, 405], [320, 320], [295, 235], [310, 150], [365, 119],
         [440, 140], [490, 200], [540, 300], [600, 420], [645, 458], [760, 470], [880, 472], [1000, 474], [1070, 492], [1135, 512], [1230, 532], [1340, 546], [1400, 485], [1385, 390], [1320, 305],
@@ -56,6 +56,13 @@
         [660, 1128], [610, 1150], [587, 1235], [588, 1330], [592, 1400], [583, 1600], [590, 1670], [650, 1728], [720, 1737], [780, 1720], [825, 1660], [845, 1550], [850, 1365],
         [866, 1225], [876, 1100], [878, 970], [850, 918], [790, 912]].map(([px, py]) => [py - 912, 800 - px]),
       bridges: [34], jump: { from: 61, to: 63, land: 64 },
+    },
+    {
+      // Desierto con dos bucles que se cruzan por un puente y un salto sobre la arena
+      id: 'dunas', name: 'Dunas', theme: 'dunes', kerbs: true, w: 13, scale: 1, seed: 77, laps: 2,
+      pts: [[0, 100], [40, 100], [78, 99], [104, 86], [112, 58], [112, 30], [112, 1], [112, -30], [127, -57], [154, -54], [164, -26], [146, -3], [112, 1], [78, 4], [50, -8], [40, -34], [24, -58], [-2, -68], [-28, -69], [-60, -76],
+        [-86, -66], [-94, -38], [-91, -12], [-90, 14], [-106, 37], [-136, 35], [-149, 8], [-129, -13], [-91, -13], [-54, -13], [-28, -3], [-24, 22], [-46, 36], [-74, 48], [-90, 72], [-78, 95], [-52, 100]],
+      bridges: [6, 28], jump: { from: 17, to: 18 },
     },
   ];
 
@@ -103,7 +110,7 @@
 
   // Pianos en el interior de las curvas (solo circuitos de asfalto): 1 a la izquierda, -1 a la derecha, 0 sin piano
   function kerbs(T) {
-    const N = T.N, k = new Int8Array(N); if (T.def.theme !== 'circuit') return k;
+    const N = T.N, k = new Int8Array(N); if (!T.def.kerbs) return k;
     for (let i = 0; i < N; i++) if (Math.abs(T.curv[i]) > 0.022) for (let d = -4; d <= 4; d++) { const j = (i + d + N) % N; if (!k[j] || !d) k[j] = Math.sign(T.curv[i]); }
     // fuera los trocitos sueltos en curvas que casi no lo son
     for (let i = 0; i < N; i++) if (k[i] && !k[(i - 1 + N) % N]) { let n = 0; while (n < N && k[(i + n) % N]) n++; if (n < 15) for (let d = 0; d < n; d++) k[(i + d) % N] = 0; }
@@ -118,11 +125,11 @@
     const set = (i, v) => { const j = ((i % N) + N) % N; if (v > y[j]) y[j] = v; };
     for (const k of def.bridges || []) for (let d = -FLAT - RAMP; d <= FLAT + RAMP; d++) set(at[k] + d, H * ease(Math.min(1, (FLAT + RAMP - Math.abs(d)) / RAMP)));
     if (def.jump) {
-      const a = at[def.jump.from], cross = at[def.jump.land], b = at[def.jump.to], LIP = 3.5;
+      const a = at[def.jump.from], cross = at[def.jump.land], b = at[def.jump.to], LIP = 3.5, END = def.jump.land ? H : 0;
       for (let d = -18; d <= 0; d++) set(a + d, LIP * (d + 18) / 18);
-      for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); set(i, LIP + (H - LIP) * t + 16 * t * (1 - t)); air[i] = 1; }
-      // se aterriza sobre un puente, que pasa por encima del tramo siguiente y luego baja
-      for (let i = b; i <= cross + FLAT + RAMP; i++) set(i, H * ease(Math.min(1, (cross + FLAT + RAMP - i) / RAMP)));
+      for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); set(i, LIP + (END - LIP) * t + 16 * t * (1 - t)); air[i] = 1; }
+      // con land se aterriza sobre un puente, que pasa por encima del tramo siguiente y luego baja
+      if (def.jump.land) for (let i = b; i <= cross + FLAT + RAMP; i++) set(i, H * ease(Math.min(1, (cross + FLAT + RAMP - i) / RAMP)));
       T.takeoff = a; T.landing = b;
     }
     const R = T.wall + T.half - 1;
@@ -157,7 +164,7 @@
   // Barriles sueltos en las rectas y pilas de neumáticos en el interior de las curvas cerradas.
   function placeObjects(T) {
     const r = rng(T.def.seed), objs = [];
-    if (T.def.theme === 'circuit') return objs; // pista limpia: los neumáticos van contra las barreras
+    if (T.def.kerbs) return objs; // pista limpia: los neumáticos van contra las barreras
     // Pilas de neumáticos: máximos locales de curvatura
     for (let i = 0; i < T.N; i++) {
       const c = T.curv[i];
