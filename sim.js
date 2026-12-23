@@ -43,6 +43,19 @@
       pts: [[0, 0], [40, 0], [72, -8], [88, -30], [76, -54], [90, -78], [120, -76], [142, -94], [136, -122], [108, -132],
             [84, -118], [56, -128], [26, -120], [20, -94], [40, -70], [32, -46], [4, -42], [-24, -56], [-52, -42], [-50, -14], [-28, 0]],
     },
+    {
+      // Trazado dibujado a mano por Josu: coordenadas en píxeles de la foto, giradas para que se lea "INICIO – FIN".
+      // bridges/jump se indican por número de punto de control.
+      id: 'revirado', name: 'Revirado', theme: 'meadow', w: 13, scale: 0.15, seed: 51, laps: 2,
+      pts: [[800, 912], [735, 908], [690, 885], [657, 820], [653, 740], [660, 660], [672, 590], [655, 545], [625, 485], [565, 405], [520, 320], [495, 235], [510, 150], [565, 119],
+        [640, 140], [690, 200], [740, 300], [800, 420], [840, 458], [900, 470], [1000, 474], [1070, 492], [1135, 512], [1230, 532], [1340, 546], [1400, 485], [1385, 390], [1320, 305],
+        [1215, 275], [1100, 272], [1075, 320], [1068, 400], [1071, 490], [1074, 580], [1092, 690], [1130, 800], [1168, 890], [1165, 935], [1115, 990], [1078, 1075], [1063, 1200],
+        [1052, 1320], [1046, 1450], [1045, 1540], [1062, 1600], [1135, 1690], [1130, 1780], [1095, 1815], [1045, 1880], [1028, 1940], [1038, 2010], [1075, 2065], [1155, 2108],
+        [1235, 2080], [1272, 2040], [1298, 1940], [1315, 1790], [1305, 1645], [1230, 1570], [1145, 1495], [1055, 1410], [960, 1322], [860, 1258], [780, 1195], [720, 1140],
+        [660, 1128], [610, 1150], [587, 1235], [588, 1330], [592, 1400], [583, 1600], [590, 1670], [650, 1728], [720, 1737], [780, 1720], [825, 1660], [845, 1550], [850, 1365],
+        [866, 1225], [876, 1100], [878, 960], [855, 925]].map(([px, py]) => [py - 912, 800 - px]),
+      bridges: [32], jump: { from: 59, to: 61, land: 62 },
+    },
   ];
 
   function catmull(p0, p1, p2, p3, t) {
@@ -58,12 +71,13 @@
       for (let k = 0; k < 60; k++) { const t = k / 60; dense.push([catmull(a[0], b[0], c[0], d[0], t), catmull(a[1], b[1], c[1], d[1], t)]); }
     }
     // Remuestreo cada 1 unidad de longitud
-    const xs = [], zs = [];
+    const xs = [], zs = [], at = []; // at[k]: muestra en la que cae el punto de control k
     let carry = 0; xs.push(dense[0][0]); zs.push(dense[0][1]);
     for (let i = 0; i < dense.length; i++) {
       const a = dense[i], b = dense[(i + 1) % dense.length];
       const seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
       let pos = 1 - carry;
+      if (i % 60 === 0) at.push(xs.length - 1);
       while (pos <= seg) { const t = pos / seg; xs.push(a[0] + (b[0] - a[0]) * t); zs.push(a[1] + (b[1] - a[1]) * t); pos += 1; }
       carry = seg - (pos - 1);
     }
@@ -79,8 +93,42 @@
       curv[i] = angDiff(Math.atan2(tz[b], tx[b]), Math.atan2(tz[a], tx[a])) / 6;
     }
     const T = { def, N, x: xs, z: zs, tx, tz, nx, nz, curv, w: def.w, half: def.w / 2, wall: def.w / 2 + CFG.shoulder };
-    T.objects = placeObjects(T);
+    T.laps = def.laps || CFG.laps;
+    heights(T, at);
+    T.objects = placeObjects(T).filter(o => clearSpot(T, o.x, o.z));
     return T;
+  }
+
+  // Alturas: puentes donde el trazado se cruza y un salto. y[i] es la altura, air[i] marca el vuelo
+  // y over[i] las partes elevadas que pasan por encima de otro tramo.
+  function heights(T, at) {
+    const N = T.N, y = T.y = new Float32Array(N), air = T.air = new Uint8Array(N), over = T.over = new Uint8Array(N), def = T.def;
+    const H = 5, FLAT = 14, RAMP = 28, ease = t => t * t * (3 - 2 * t);
+    const set = (i, v) => { const j = ((i % N) + N) % N; if (v > y[j]) y[j] = v; };
+    for (const k of def.bridges || []) for (let d = -FLAT - RAMP; d <= FLAT + RAMP; d++) set(at[k] + d, H * ease(Math.min(1, (FLAT + RAMP - Math.abs(d)) / RAMP)));
+    if (def.jump) {
+      const a = at[def.jump.from], cross = at[def.jump.land], b = at[def.jump.to], LIP = 3.5;
+      for (let d = -18; d <= 0; d++) set(a + d, LIP * (d + 18) / 18);
+      for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); set(i, LIP + (H - LIP) * t + 16 * t * (1 - t)); air[i] = 1; }
+      // se aterriza sobre un puente, que pasa por encima del tramo siguiente y luego baja
+      for (let i = b; i <= cross + FLAT + RAMP; i++) set(i, H * ease(Math.min(1, (cross + FLAT + RAMP - i) / RAMP)));
+      T.takeoff = a; T.landing = b;
+    }
+    const R = T.wall + T.half - 1;
+    for (let i = 0; i < N; i++) if (y[i] > 2.5 && !air[i] && otherRoad(T, T.x[i], T.z[i], i, R, y[i])) over[i] = 1;
+  }
+  // ¿Pasa por aquí otro tramo del circuito (lejos en el recorrido) y más abajo, o al mismo nivel?
+  function otherRoad(T, x, z, i, radius, height, same) {
+    for (let j = 0; j < T.N; j++) {
+      const gap = Math.abs(j - i); if (Math.min(gap, T.N - gap) < 40) continue;
+      if ((T.x[j] - x) ** 2 + (T.z[j] - z) ** 2 < radius * radius && (same ? Math.abs(T.y[j] - height) < 2.5 : height - T.y[j] > 2.5)) return true;
+    }
+    return false;
+  }
+  // Los obstáculos solo van en tramos a ras de suelo y sin otro tramo encima o al lado.
+  function clearSpot(T, x, z) {
+    const n = nearest(T, x, z, -1);
+    return T.y[n.i] < 0.1 && !otherRoad(T, x, z, n.i, T.half + 2, 0, true) && !otherRoad(T, x, z, n.i, T.half + 2, 5, true);
   }
 
   function nearest(T, x, z, hint) {
@@ -135,7 +183,7 @@
     return Object.assign({
       x: T.x[i] + T.nx[i] * lat, z: T.z[i] + T.nz[i] * lat, vx: 0, vz: 0,
       h: Math.atan2(T.tz[i], T.tx[i]), steer: 0, nitroBtn: false, nitroPrev: false,
-      charge: 0, nitroT: 0, drift: 0, drifting: false, off: false, idx: i, lap: 0, half: true,
+      y: 0, charge: 0, nitroT: 0, drift: 0, drifting: false, off: false, idx: i, lap: 0, half: true,
       finished: false, finishTime: 0, bot: true, skill: 1, lane: 0, laneT: 0, bump: 0, wall: 0, speed: 0,
     }, opts || {});
   }
@@ -222,7 +270,7 @@
     // vueltas
     if (c.idx > T.N * 0.4 && c.idx < T.N * 0.6) c.half = true;
     if (prev > T.N * 0.85 && c.idx < T.N * 0.15) {
-      if (c.half) { c.lap++; c.half = false; if (c.lap > CFG.laps && !c.finished) { c.finished = true; c.finishTime = race.time; race.events.push({ t: 'finish', c }); } else if (c.lap > 1) race.events.push({ t: 'lap', c }); }
+      if (c.half) { c.lap++; c.half = false; if (c.lap > T.laps && !c.finished) { c.finished = true; c.finishTime = race.time; race.events.push({ t: 'finish', c }); } else if (c.lap > 1) race.events.push({ t: 'lap', c }); }
     } else if (prev < T.N * 0.15 && c.idx > T.N * 0.85) {
       if (c.lap > 0 && !c.finished) { c.lap--; c.half = true; }
     }
@@ -233,7 +281,7 @@
     for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
       const A = cars[a], B = cars[b];
       let dx = B.x - A.x, dz = B.z - A.z; const d = Math.hypot(dx, dz);
-      if (d < 2 * R && d > 1e-4) {
+      if (d < 2 * R && d > 1e-4 && Math.abs(A.y - B.y) < 2.5) {
         dx /= d; dz /= d; const o = (2 * R - d) / 2;
         // contra un coche remoto, el local se lleva todo el empujón (el otro lo calcula en su teléfono)
         const wa = A.remote ? 0 : B.remote ? 2 : 1, wb = B.remote ? 0 : A.remote ? 2 : 1;
@@ -249,7 +297,7 @@
     for (const o of race.T.objects) {
       for (const c of cars) {
         let dx = o.x - c.x, dz = o.z - c.z; const d = Math.hypot(dx, dz), m = R + o.r;
-        if (d < m && d > 1e-4) {
+        if (d < m && d > 1e-4 && c.y < 2) {
           dx /= d; dz /= d;
           if (o.fixed) {
             if (c.remote) continue;
@@ -295,7 +343,7 @@
     const ranked = ranking(race), leaderHuman = ranked.find(c => !c.bot) || ranked[0];
     const hk = key(race.T, leaderHuman);
     for (const c of race.cars) {
-      if (c.remote) { remoteStep(race, c, dt); continue; }
+      if (c.remote) { remoteStep(race, c, dt); setHeight(race.T, c); continue; }
       if (c.bot || c.finished || c.auto) botInput(race, c, dt);
       else { const inp = inputs[c.player] || {}; c.steer = inp.steer || 0; c.nitroBtn = !!inp.nitro; }
       let mul = c.skill;
@@ -304,12 +352,27 @@
         const gap = (hk - key(race.T, c)) / (race.T.N * 0.25);
         mul *= 1 + Math.max(-0.07, Math.min(0.09, gap * 0.08));
       }
+      const T = race.T, flying = T.air[c.idx];
+      if (flying) jumpStep(T, c, dt);
       physicsCar(race, c, dt, mul);
       trackContact(race, c);
+      setHeight(T, c);
     }
     collide(race);
     moveObjects(race, dt);
     if (race.state === 'race' && race.cars.filter(c => !c.bot).every(c => c.finished || c.gone)) { race.state = 'done'; race.events.push({ t: 'done' }); }
+  }
+
+  // En el aire no se puede girar: el coche va hacia el punto de aterrizaje, con velocidad suficiente para llegar.
+  function jumpStep(T, c, dt) {
+    const want = Math.atan2(T.z[T.landing] - c.z, T.x[T.landing] - c.x), k = Math.min(1, dt * 8);
+    const sp = Math.max(16, Math.hypot(c.vx, c.vz));
+    let va = Math.atan2(c.vz, c.vx); va += angDiff(want, va) * k; c.h += angDiff(want, c.h) * k;
+    c.vx = Math.cos(va) * sp; c.vz = Math.sin(va) * sp; c.steer = 0;
+  }
+  function setHeight(T, c) {
+    const i = c.idx, j = (i + 1) % T.N, f = (c.x - T.x[i]) * T.tx[i] + (c.z - T.z[i]) * T.tz[i];
+    c.slope = T.y[j] - T.y[i]; c.y = Math.max(0, T.y[i] + c.slope * Math.max(-1, Math.min(1, f)));
   }
 
   // Coche de otro jugador (online): se mueve con su última velocidad conocida y se corrige suavemente hacia
@@ -329,10 +392,10 @@
     const T = race.T;
     return ranking(race).map(c => {
       if (c.finished) return { c, time: c.finishTime, est: false };
-      const left = (CFG.laps - Math.max(c.lap, 1)) * T.N + (T.N - c.idx);
+      const left = (T.laps - Math.max(c.lap, 1)) * T.N + (T.N - c.idx);
       return { c, time: race.time + left / (CFG.vMax * 0.9), est: true };
     }).sort((a, b) => a.time - b.time);
   }
 
-  G.Sim = { CFG, TRACKS, buildTrack, nearest, newRace, step, ranking, results, angDiff, rng };
+  G.Sim = { CFG, TRACKS, buildTrack, nearest, otherRoad, newRace, step, ranking, results, angDiff, rng };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -64,7 +64,7 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 #carTag b{display:block;font-size:20px}
 #carTag small{color:var(--muted)}
 #homeBottom{display:grid;gap:10px;width:min(820px,100%);margin:0 auto}
-.tracks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tracks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .tr{background:var(--card2);border-radius:14px;padding:6px 8px;text-align:center;border:3px solid transparent;display:flex;flex-direction:column;gap:4px;align-items:center}
 .tr[aria-pressed=true]{border-color:var(--acc)}
 .tr svg{width:64px;height:48px;flex:none;border-radius:8px}
@@ -351,22 +351,40 @@ const THEMES = {
 function lambert(c, flat) { return flat ? new THREE.MeshPhongMaterial({ color: c, flatShading: true, shininess: 0, specular: 0x000000 }) : new THREE.MeshLambertMaterial({ color: c }); }
 function carColor(id) { const o = save.owned[id]; const car = byId(id); return o && o.paint >= 0 ? PAINTS[o.paint] : car.color; }
 
-function ribbon(T, a, b, y, color) {
+function ribbon(T, a, b, y, color, keep) {
   const N = T.N, pos = new Float32Array(N * 6), idx = [];
   for (let i = 0; i < N; i++) {
-    pos.set([T.x[i] + T.nx[i] * a, y, T.z[i] + T.nz[i] * a, T.x[i] + T.nx[i] * b, y, T.z[i] + T.nz[i] * b], i * 6);
-    const j = (i + 1) % N; idx.push(i * 2, i * 2 + 1, j * 2, i * 2 + 1, j * 2 + 1, j * 2);
+    pos.set([T.x[i] + T.nx[i] * a, y + T.y[i], T.z[i] + T.nz[i] * a, T.x[i] + T.nx[i] * b, y + T.y[i], T.z[i] + T.nz[i] * b], i * 6);
+    const j = (i + 1) % N; if (!T.air[i] && (!keep || keep(i))) idx.push(i * 2, i * 2 + 1, j * 2, i * 2 + 1, j * 2 + 1, j * 2);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })); m.receiveShadow = true; return m;
 }
 
+// Laterales de rampas y puentes: talud hasta el suelo, o solo el canto del tablero cuando pasa otro tramo por debajo
+function sides(T, color, keep) {
+  const pos = [], idx = [];
+  for (let i = 0; i < T.N; i++) {
+    const j = (i + 1) % T.N; if (T.air[i] || T.air[j] || (T.y[i] < 0.05 && T.y[j] < 0.05) || !keep(i)) continue;
+    for (const s of [-1, 1]) {
+      const lat = s * (T.wall + 0.5), n = pos.length / 3;
+      for (const k of [i, j]) {
+        const low = T.over[k] || T.y[k] > 2.5 && S.otherRoad(T, T.x[k] + T.nx[k] * lat, T.z[k] + T.nz[k] * lat, k, T.half + 2, T.y[k]) ? T.y[k] - 0.9 : 0;
+        pos.push(T.x[k] + T.nx[k] * lat, T.y[k] + 0.02, T.z[k] + T.nz[k] * lat, T.x[k] + T.nx[k] * lat, low, T.z[k] + T.nz[k] * lat);
+      }
+      idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })); m.receiveShadow = m.castShadow = true; return m;
+}
+
 function scatter(T, theme, r, group) {
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
   for (let i = 0; i < T.N; i++) { minX = Math.min(minX, T.x[i]); maxX = Math.max(maxX, T.x[i]); minZ = Math.min(minZ, T.z[i]); maxZ = Math.max(maxZ, T.z[i]); }
   const pad = 45, spots = [];
-  for (let k = 0; k < 900 && spots.length < 260; k++) {
+  for (let k = 0; k < 1500 && spots.length < (T.def.laps ? 420 : 260); k++) {
     const x = minX - pad + r() * (maxX - minX + pad * 2), z = minZ - pad + r() * (maxZ - minZ + pad * 2);
     const n = S.nearest(T, x, z, -1); if (n.d < T.wall + 3) continue;
     if (spots.some(s => (s[0] - x) ** 2 + (s[1] - z) ** 2 < 16)) continue;
@@ -451,15 +469,16 @@ function meadowScenery(T, spots, r, group) {
   for (const id in kinds) place(group, id, kinds[id]);
 }
 
-function walls(T, theme, group) {
+function walls(T, theme, group, over) {
   const step = 2.6, cnt = Math.floor(T.N / step) * 2, m = new THREE.InstancedMesh(new THREE.BoxGeometry(2.3, 0.8, 0.45), lambert(0xffffff, true), cnt);
-  const d = new THREE.Object3D(); let k = 0;
+  const d = new THREE.Object3D(); d.rotation.order = 'YZX'; let k = 0;
   for (let s = 0; s < 2; s++) for (let f = 0; f + step <= T.N; f += step) {
-    const i = Math.floor(f), lat = (s ? 1 : -1) * (T.wall + 0.25);
-    d.position.set(T.x[i] + T.nx[i] * lat, 0.4, T.z[i] + T.nz[i] * lat); d.rotation.set(0, -Math.atan2(T.tz[i], T.tx[i]), 0); d.updateMatrix();
+    const i = Math.floor(f), lat = (s ? 1 : -1) * (T.wall + 0.25), x = T.x[i] + T.nx[i] * lat, z = T.z[i] + T.nz[i] * lat;
+    if (T.air[i] || !!T.over[i] !== over || S.otherRoad(T, x, z, i, T.half + 1, T.y[i], true)) continue;
+    d.position.set(x, T.y[i] + 0.4, z); d.rotation.set(0, -Math.atan2(T.tz[i], T.tx[i]), Math.atan(T.y[(i + 1) % T.N] - T.y[i])); d.updateMatrix();
     if (k < cnt) { m.setMatrixAt(k, d.matrix); m.setColorAt(k, new THREE.Color((Math.floor(f / step) % 2) ? theme.wallA : theme.wallB)); k++; }
   }
-  m.count = k; m.castShadow = true; m.receiveShadow = true; group.add(m);
+  m.count = k; m.castShadow = true; m.receiveShadow = true; group.add(m); return m;
 }
 
 function startGate(T, group) {
@@ -531,13 +550,20 @@ function buildWorld(race, looks) {
   const T = race.T, theme = THEMES[T.def.theme], group = new THREE.Group();
   scene.background = new THREE.Color(theme.bg);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), lambert(theme.ground)); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
-  group.add(ribbon(T, -T.wall - 0.5, -T.half, 0.015, theme.shoulder), ribbon(T, T.half, T.wall + 0.5, 0.015, theme.shoulder), ribbon(T, -T.half, T.half, 0.02, theme.road));
-  group.add(ribbon(T, -T.half, -T.half + 0.35, 0.025, 0xe9e6dc), ribbon(T, T.half - 0.35, T.half, 0.025, 0xe9e6dc));
-  walls(T, theme, group); startGate(T, group); objectMeshes(T, group); scatter(T, theme, S.rng(T.def.seed * 13 + 1), group);
+  // las partes que pasan por encima de otro tramo van aparte, para hacerlas transparentes cuando vas por debajo
+  const fade = [];
+  for (const over of [false, true]) {
+    const keep = i => !!T.over[i] === over;
+    const parts = [ribbon(T, -T.wall - 0.5, -T.half, 0.015, theme.shoulder, keep), ribbon(T, T.half, T.wall + 0.5, 0.015, theme.shoulder, keep), ribbon(T, -T.half, T.half, 0.02, theme.road, keep),
+      ribbon(T, -T.half, -T.half + 0.35, 0.025, 0xe9e6dc, keep), ribbon(T, T.half - 0.35, T.half, 0.025, 0xe9e6dc, keep), sides(T, theme.wallB === 0xf6f2ea ? 0xc98a6c : 0xa9825c, keep)];
+    group.add(...parts); const w = walls(T, theme, group, over);
+    if (over) for (const m of parts.concat(w)) { m.material.transparent = true; fade.push(m.material); }
+  }
+  startGate(T, group); objectMeshes(T, group); scatter(T, theme, S.rng(T.def.seed * 13 + 1), group);
   const fx = makeFx(group);
   const cars = race.cars.map((c, i) => { const m = window.Cars.buildCar(THREE, byId(looks[i].id), looks[i].color); group.add(m); return m; });
   scene.add(group);
-  world = { group, fx, cars, theme, skidT: 0, shake: 0, cam: { x: race.cars[0].x, z: race.cars[0].z } };
+  world = { group, fx, cars, theme, fade, skidT: 0, shake: 0, cam: { x: race.cars[0].x, z: race.cars[0].z } };
 }
 
 // Escaparate: el coche elegido girando sobre una plataforma (inicio y garaje)
@@ -717,17 +743,18 @@ function updateHud() {
   segs.forEach((s, i) => { const f = Math.max(0, Math.min(1, me.charge - i)); s.firstChild.style.width = (f * 100).toFixed(1) + '%'; s.classList.toggle('full', f >= 1); });
   const ready = me.charge >= 1 && me.nitroT <= 0; $('nl').classList.toggle('ready', ready); $('nr').classList.toggle('ready', ready);
   $('time').textContent = fmt(race.state === 'countdown' ? 0 : (me.finished ? me.finishTime : race.time));
-  $('lap').textContent = 'Vuelta ' + Math.max(1, Math.min(CFG.laps, me.lap)) + '/' + CFG.laps;
+  $('lap').textContent = 'Vuelta ' + Math.max(1, Math.min(race.T.laps, me.lap)) + '/' + race.T.laps;
   $('pos').innerHTML = (S.ranking(race).indexOf(me) + 1) + '<sup>º</sup>';
 }
 function renderCars(dt) {
   const fx = world.fx; world.skidT += dt; const mark = world.skidT > 0.035; if (mark) world.skidT = 0;
+  const T = race.T;
   race.cars.forEach((c, i) => {
     const m = world.cars[i], u = m.userData;
-    m.position.set(c.x, 0, c.z); m.rotation.y = -c.h; u.body.rotation.x = c.steer * 0.07 * Math.min(1, c.speed / 10);
+    m.position.set(c.x, c.y, c.z); m.rotation.y = -c.h; u.body.rotation.z = T.air[c.idx] ? 0.08 : Math.atan(c.slope || 0); u.body.rotation.x = c.steer * 0.07 * Math.min(1, c.speed / 10);
     const nit = c.nitroT > 0; u.flame.visible = u.core.visible = nit;
     if (nit) { const f = 0.75 + Math.random() * 0.5; u.flame.scale.set(1, f, 1); u.core.scale.set(1, f, 1); }
-    if (c.drifting || (c.off && c.speed > 8)) {
+    if (c.y < 0.3 && (c.drifting || (c.off && c.speed > 8))) {
       const bx = c.x - Math.cos(c.h) * 1.3, bz = c.z - Math.sin(c.h) * 1.3;
       if (Math.random() < 0.55) puff(fx, bx, bz, c.off ? world.theme.smokeOff : 0xb9bcc6, 1, 1.5, c.off ? 1 : 1.2);
       if (mark && c.drifting && !c.off) for (const s of [-0.8, 0.8]) skidMark(fx, bx - Math.sin(c.h) * s, bz + Math.cos(c.h) * s, c.h);
@@ -742,7 +769,12 @@ function updateCamera(dt) {
   cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k;
   const portrait = camera.aspect < 1, D = portrait ? 47 + (1 - camera.aspect) * 22 : 40, tilt = 57 * Math.PI / 180;
   let sx = 0, sz = 0; if (world.shake > 0) { world.shake -= dt; sx = (Math.random() - 0.5) * world.shake * 3; sz = (Math.random() - 0.5) * world.shake * 3; }
-  camera.position.set(cam.x + sx, Math.sin(tilt) * D, cam.z + Math.cos(tilt) * D + sz); camera.lookAt(cam.x + sx, 0, cam.z + sz);
+  cam.y = (cam.y || 0) + (me.y - (cam.y || 0)) * k;
+  camera.position.set(cam.x + sx, cam.y + Math.sin(tilt) * D, cam.z + Math.cos(tilt) * D + sz); camera.lookAt(cam.x + sx, cam.y, cam.z + sz);
+  // si vas por debajo de un puente, el puente se ve a través
+  const T = race.T; let under = false;
+  if (me.y < 2) for (let i = 0; i < T.N; i += 2) if (T.over[i] && (T.x[i] - me.x) ** 2 + (T.z[i] - me.z) ** 2 < 170) { under = true; break; }
+  for (const m of world.fade) m.opacity = under ? 0.4 : 1;
   sun.position.set(cam.x - 30, 70, cam.z + 25); sun.target.position.set(cam.x, 0, cam.z); sun.target.updateMatrixWorld();
 }
 
@@ -866,13 +898,18 @@ function openGarage() { gSel = save.sel; vis(['home'], false); vis(['garage'], t
 $('toGarage').onclick = openGarage; $('carTag').onclick = openGarage; $('gBack').onclick = goHome;
 
 // ---------- Inicio ----------
+function bridgeSvg(T, ox, oz, road) {
+  const runs = []; let run = null;
+  for (let i = 0; i < T.N; i++) { if (T.over[i]) { if (!run) runs.push(run = []); run.push((T.x[i] - ox).toFixed(1) + ',' + (T.z[i] - oz).toFixed(1)); } else run = null; }
+  return runs.map(r => '<polyline points="' + r.join(' ') + '" fill="none" stroke="#fff" stroke-width="' + T.w * 2 + '"/><polyline points="' + r.join(' ') + '" fill="none" stroke="' + road + '" stroke-width="' + T.w * 1.3 + '"/>').join('');
+}
 function trackSvg(def) {
   const T = S.buildTrack(def); let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
   for (let i = 0; i < T.N; i++) { minX = Math.min(minX, T.x[i]); maxX = Math.max(maxX, T.x[i]); minZ = Math.min(minZ, T.z[i]); maxZ = Math.max(maxZ, T.z[i]); }
   const pad = 14, w = maxX - minX + pad * 2, h = maxZ - minZ + pad * 2, pts = [];
   for (let i = 0; i < T.N; i += 4) pts.push((T.x[i] - minX + pad).toFixed(1) + ',' + (T.z[i] - minZ + pad).toFixed(1));
   const th = THEMES[def.theme], hex = n => '#' + n.toString(16).padStart(6, '0');
-  return '<svg viewBox="0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0) + '" preserveAspectRatio="xMidYMid meet" style="background:' + hex(th.ground) + '"><polygon points="' + pts.join(' ') + '" fill="none" stroke="' + hex(th.road) + '" stroke-width="' + (T.w * 1.3) + '" stroke-linejoin="round"/><circle cx="' + (T.x[0] - minX + pad).toFixed(1) + '" cy="' + (T.z[0] - minZ + pad).toFixed(1) + '" r="9" fill="#ff6a1a"/></svg>';
+  return '<svg viewBox="0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0) + '" preserveAspectRatio="xMidYMid meet" style="background:' + hex(th.ground) + '"><polygon points="' + pts.join(' ') + '" fill="none" stroke="' + hex(th.road) + '" stroke-width="' + (T.w * 1.3) + '" stroke-linejoin="round"/>' + bridgeSvg(T, minX - pad, minZ - pad, hex(th.road)) + '<circle cx="' + (T.x[0] - minX + pad).toFixed(1) + '" cy="' + (T.z[0] - minZ + pad).toFixed(1) + '" r="9" fill="#ff6a1a"/></svg>';
 }
 const svgs = S.TRACKS.map(trackSvg);
 function renderTracks() {
