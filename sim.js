@@ -27,6 +27,7 @@
 
   // ---------- Pistas ----------
   // Cada pista es un circuito cerrado de puntos de control; se suaviza con una spline Catmull-Rom.
+  const PORT = ([px, py]) => [px - 1100, py - 950]; // píxeles del dibujo del puerto → coordenadas de la pista
   const TRACKS = [
     {
       id: 'pradera', name: 'Pradera', theme: 'meadow', w: 13, scale: 0.72, seed: 7,
@@ -63,6 +64,18 @@
       pts: [[0, 100], [40, 100], [78, 99], [104, 86], [112, 58], [112, 30], [112, 1], [112, -30], [127, -57], [154, -54], [164, -26], [146, -3], [112, 1], [78, 4], [50, -8], [40, -34], [24, -58], [-2, -68], [-28, -69], [-60, -76],
         [-86, -66], [-94, -38], [-91, -12], [-90, 14], [-106, 37], [-136, 35], [-149, 8], [-129, -13], [-91, -13], [-54, -13], [-28, -3], [-24, 22], [-46, 36], [-74, 48], [-90, 72], [-78, 95], [-52, 100]],
       bridges: [6, 28], jump: { from: 17, to: 18 },
+    },
+    {
+      // Trazado dibujado por Josu. stack: montón de contenedores al que se sube y desde el que se salta (labio, aterrizaje);
+      // mud: tramo de barro; blocks: contenedores fijos [x, y, ángulo]; water: orilla del mar (el agua queda al norte).
+      id: 'puerto', name: 'Puerto', theme: 'port', w: 13, scale: 0.137, seed: 91, laps: 3, clean: true,
+      pts: [[1360, 1216], [1250, 1160], [1155, 1110], [1114, 1055], [1099, 990], [1074, 944], [1015, 931], [900, 945], [795, 957], [735, 940], [680, 904], [560, 828], [440, 752], [355, 732], [280, 758], [250, 820], [270, 875], [330, 912], [450, 980], [585, 1058],
+        [638, 1105], [642, 1165], [598, 1218], [490, 1290], [388, 1364], [355, 1420], [375, 1482], [430, 1522], [500, 1528], [560, 1502], [640, 1447], [700, 1415], [750, 1424], [800, 1446], [848, 1430], [915, 1376], [960, 1326], [971, 1265], [970, 1180], [970, 1100], [970, 1021],
+        [969, 846], [963, 755], [955, 680], [975, 615], [1030, 577], [1140, 558], [1280, 541], [1390, 532], [1450, 514], [1505, 490], [1580, 487], [1700, 487], [1860, 486], [1955, 510], [2015, 570], [2027, 640], [1995, 715], [1920, 762], [1800, 790], [1690, 815],
+        [1620, 858], [1588, 930], [1578, 1020], [1579, 1110], [1583, 1185], [1579, 1250], [1547, 1297], [1490, 1290], [1430, 1254]].map(PORT),
+      stack: { from: 40, to: 41 }, mud: { from: 63, to: 66 },
+      blocks: [[440, 815, 0.56], [1391, 493, -0.08], [1532, 541, 0]].map(([x, y, a]) => [...PORT([x, y]), a]),
+      water: [[-3500, -1460], [160, 480], [740, 782], [862, 782], [826, 436], [1300, 400], [2045, 366], [6000, 250]].map(PORT),
     },
   ];
 
@@ -103,8 +116,13 @@
     const T = { def, N, x: xs, z: zs, tx, tz, nx, nz, curv, w: def.w, half: def.w / 2, wall: def.w / 2 + CFG.shoulder };
     T.laps = def.laps || CFG.laps;
     T.kerb = kerbs(T);
+    // hasta dónde llega el muro a cada lado: en el interior de una horquilla no puede pasar del centro de la curva
+    T.limP = new Float32Array(N).fill(T.wall - CFG.carR); T.limM = new Float32Array(N).fill(T.wall - CFG.carR);
+    for (let i = 0; i < N; i++) { const l = 0.9 / Math.abs(curv[i]), L = curv[i] > 0 ? T.limP : T.limM; if (l < T.wall - CFG.carR) for (let d = -24; d <= 24; d++) { const j = (i + d + N) % N; L[j] = Math.min(L[j], l + 0.2 * Math.abs(d)); } }
+    T.mud = new Uint8Array(N); if (def.mud) for (let i = at[def.mud.from]; i <= at[def.mud.to]; i++) T.mud[i] = 1;
+    T.water = (def.water || []).map(([x, z]) => [x * def.scale, z * def.scale]);
     heights(T, at);
-    T.objects = placeObjects(T).filter(o => clearSpot(T, o.x, o.z));
+    T.objects = placeObjects(T).filter(o => clearSpot(T, o.x, o.z)).concat(fixedBlocks(T));
     return T;
   }
 
@@ -115,6 +133,40 @@
     // fuera los trocitos sueltos en curvas que casi no lo son
     for (let i = 0; i < N; i++) if (k[i] && !k[(i - 1 + N) % N]) { let n = 0; while (n < N && k[(i + n) % N]) n++; if (n < 15) for (let d = 0; d < n; d++) k[(i + d) % N] = 0; }
     return k;
+  }
+
+  // Contenedores fijos junto a la pista o metidos en ella. lo/hi: por dónde puede pasar la IA (posición lateral)
+  function fixedBlocks(T) {
+    T.lo = new Float32Array(T.N).fill(-T.half); T.hi = new Float32Array(T.N).fill(T.half);
+    return (T.def.blocks || []).map(([bx, bz, rot]) => {
+      const o = { type: 'block', x: bx * T.def.scale, z: bz * T.def.scale, rot, l: 8, w: 5, r: 0, fixed: true }, n = nearest(T, o.x, o.z, -1);
+      for (let d = -12; d <= 9; d++) { const j = (n.i + d + T.N) % T.N; if (n.lat > 0) T.hi[j] = Math.min(T.hi[j], n.lat - 4.6); else T.lo[j] = Math.max(T.lo[j], n.lat + 4.6); }
+      return o;
+    });
+  }
+  // Choque de un coche (círculo) con un contenedor (caja girada)
+  function hitBlock(race, c, o) {
+    const ca = Math.cos(o.rot), sa = Math.sin(o.rot), dx = c.x - o.x, dz = c.z - o.z, R = CFG.carR;
+    const u = dx * ca + dz * sa, hl = o.l / 2, hw = o.w / 2, T = race.T, k = c.idx;
+    // entre el contenedor y el muro no cabe un coche: por fuera se trata como si la caja llegase hasta el muro
+    const side = Math.sign((o.x - T.x[k]) * T.nx[k] + (o.z - T.z[k]) * T.nz[k]), out = Math.sign(-T.nx[k] * sa + T.nz[k] * ca) * side;
+    let v = -dx * sa + dz * ca; if (v * out > 0 && Math.abs(v) < hw + 4) v = 0;
+    let eu = u - Math.max(-hl, Math.min(hl, u)), ev = v - Math.max(-hw, Math.min(hw, v)), d = Math.hypot(eu, ev), push;
+    if (d > R) return;
+    if (d < 1e-4) { // el centro ha entrado en la caja: sale por la cara más cercana
+      const pu = hl - Math.abs(u), pv = hw - Math.abs(v);
+      if (pu < pv) { eu = Math.sign(u) || 1; ev = 0; push = pu + R; } else { eu = 0; ev = Math.sign(v) || 1; push = pv + R; }
+    } else { eu /= d; ev /= d; push = R - d; }
+    const nx = eu * ca - ev * sa, nz = eu * sa + ev * ca;
+    c.x += nx * push; c.z += nz * push;
+    const vn = c.vx * nx + c.vz * nz;
+    if (vn < 0) { c.vx -= nx * vn * 1.35; c.vz -= nz * vn * 1.35; c.vx *= 0.9; c.vz *= 0.9; if (vn < -4) race.events.push({ t: 'wall', c, v: -vn }); }
+    // de frente contra la caja: resbala hacia el centro de la pista para no quedarse clavado
+    if (Math.abs(nx * T.tx[k] + nz * T.tz[k]) > 0.6) {
+      c.x -= T.nx[k] * side * 0.05; c.z -= T.nz[k] * side * 0.05;
+      const vl = -(c.vx * T.nx[k] + c.vz * T.nz[k]) * side; if (vl < 6) { c.vx -= T.nx[k] * side * (6 - vl); c.vz -= T.nz[k] * side * (6 - vl); }
+      c.h += angDiff(Math.atan2(T.tz[k] - T.nz[k] * side, T.tx[k] - T.nx[k] * side), c.h) * 0.12;
+    }
   }
 
   // Alturas: puentes donde el trazado se cruza y un salto. y[i] es la altura, air[i] marca el vuelo
@@ -132,8 +184,16 @@
       if (def.jump.land) for (let i = b; i <= cross + FLAT + RAMP; i++) set(i, H * ease(Math.min(1, (cross + FLAT + RAMP - i) / RAMP)));
       T.takeoff = a; T.landing = b;
     }
+    T.stack = new Uint8Array(N); // 1 rampa de chapa, 2 techo de contenedores
+    if (def.stack) {
+      const a = at[def.stack.from], b = at[def.stack.to], C = 2.6, put = (i, v, k) => { y[i] = v; T.stack[i] = k; };
+      for (let d = -27; d <= 0; d++) put(a + d, d < -18 ? C * (d + 27) / 9 : d < -13 ? C : d < -5 ? C + C * (d + 13) / 8 : 2 * C, d < -18 || (d >= -13 && d < -5) ? 1 : 2);
+      for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); y[i] = 2 * C - C * t + 9 * t * (1 - t); air[i] = 1; }
+      for (let d = 0; d <= 14; d++) put(b + d, d < 6 ? C : C * (14 - d) / 8, d < 6 ? 2 : 1);
+      T.takeoff = a; T.landing = b;
+    }
     const R = T.wall + T.half - 1;
-    for (let i = 0; i < N; i++) if (y[i] > 2.5 && !air[i] && otherRoad(T, T.x[i], T.z[i], i, R, y[i])) over[i] = 1;
+    for (let i = 0; i < N; i++) if (y[i] > 2.5 && !air[i] && !T.stack[i] && otherRoad(T, T.x[i], T.z[i], i, R, y[i])) over[i] = 1;
   }
   // ¿Pasa por aquí otro tramo del circuito (lejos en el recorrido) y más abajo, o al mismo nivel?
   function otherRoad(T, x, z, i, radius, height, same) {
@@ -152,7 +212,7 @@
   function nearest(T, x, z, hint) {
     let best = -1, bd = 1e18;
     if (hint >= 0) {
-      for (let k = -30; k <= 30; k++) { const i = (hint + k + T.N) % T.N; const d = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (d < bd) { bd = d; best = i; } }
+      for (let k = -40; k <= 40; k++) { const i = (hint + k + T.N) % T.N; const d = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (d < bd) { bd = d; best = i; } }
     }
     if (best < 0 || bd > 400) {
       for (let i = 0; i < T.N; i++) { const d = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (d < bd) { bd = d; best = i; } }
@@ -164,7 +224,7 @@
   // Barriles sueltos en las rectas y pilas de neumáticos en el interior de las curvas cerradas.
   function placeObjects(T) {
     const r = rng(T.def.seed), objs = [];
-    if (T.def.kerbs) return objs; // pista limpia: los neumáticos van contra las barreras
+    if (T.def.kerbs || T.def.clean) return objs; // pista limpia: los neumáticos van contra las barreras
     // Pilas de neumáticos: máximos locales de curvatura
     for (let i = 0; i < T.N; i++) {
       const c = T.curv[i];
@@ -239,7 +299,8 @@
     const j = (c.idx + la) % T.N;
     // en curva, cerrar hacia el interior
     const inside = Math.max(-0.6, Math.min(0.6, T.curv[j] * 12));
-    const lat = (c.lane * 0.6 + inside) * (T.half - 2);
+    let lat = (c.lane * 0.6 + inside) * (T.half - 2);
+    for (let k = 0; k <= la; k += 3) { const q = (c.idx + k) % T.N; lat = Math.max(T.lo[q], Math.min(T.hi[q], lat)); }
     const px = T.x[j] + T.nx[j] * lat, pz = T.z[j] + T.nz[j] * lat;
     const want = Math.atan2(pz - c.z, px - c.x);
     const va = sp > 2 ? Math.atan2(c.vz, c.vx) : c.h;
@@ -257,7 +318,7 @@
     let va = sp > 0.5 ? Math.atan2(c.vz, c.vx) : c.h;
     if (c.steer) c.h += c.steer * P.steer * dt * Math.min(1, sp / 5);
     else if (sp > 1) c.h += angDiff(va, c.h) * Math.min(1, CFG.align * dt);
-    const grip = c.steer ? P.gripSteer : CFG.gripFree;
+    const grip = (c.steer ? P.gripSteer : CFG.gripFree) * (c.mud ? 0.55 : 1); // en el barro resbala más y corre menos
     va += angDiff(c.h, va) * Math.min(1, grip * dt);
     c.drift = Math.abs(angDiff(c.h, va));
     c.drifting = c.drift > CFG.driftMin && sp > 6;
@@ -266,7 +327,7 @@
     c.nitroPrev = c.nitroBtn;
     if (c.nitroT > 0) c.nitroT -= dt;
     let vt = P.vMax * vmaxMul * (1 - CFG.driftLoss * Math.min(1, c.drift / 1.0));
-    if (c.off) vt *= P.offroad;
+    if (c.off) vt *= P.offroad; else if (c.mud) vt *= 0.8;
     if (c.nitroT > 0) vt *= P.nitroMul;
     if (sp < vt) sp = Math.min(vt, sp + P.accel * (c.nitroT > 0 ? 1.8 : 1) * dt);
     else sp = Math.max(vt, sp - CFG.decel * dt * (c.off ? 1.6 : 1));
@@ -277,14 +338,17 @@
 
   function trackContact(race, c) {
     const T = race.T, n = nearest(T, c.x, c.z, c.idx);
-    const prev = c.idx; c.idx = n.i;
+    const prev = c.idx; c.idx = n.i; c.mud = !!T.mud[n.i];
     c.off = Math.abs(n.lat) > T.half + (T.kerb[n.i] && T.kerb[n.i] === Math.sign(n.lat) ? 1.6 : 0.3); // el piano no frena
-    if (Math.abs(n.lat) > T.wall - CFG.carR) {
-      const s = Math.sign(n.lat), over = Math.abs(n.lat) - (T.wall - CFG.carR);
+    const lim = n.lat > 0 ? T.limP[n.i] : T.limM[n.i];
+    if (Math.abs(n.lat) > lim) {
+      const s = Math.sign(n.lat), over = Math.abs(n.lat) - lim;
       const nx = T.nx[n.i] * s, nz = T.nz[n.i] * s;
       c.x -= nx * over; c.z -= nz * over;
       const vn = c.vx * nx + c.vz * nz;
       if (vn > 0) { c.vx -= nx * vn * 1.35; c.vz -= nz * vn * 1.35; c.vx *= 0.97; c.vz *= 0.97; if (vn > 4) race.events.push({ t: 'wall', c, v: vn }); }
+      // casi parado contra el muro (o en el pico de una horquilla): sale empujado hacia delante
+      if (Math.hypot(c.vx, c.vz) < 4 && race.state === 'race') { c.vx += T.tx[n.i] * 3 - nx; c.vz += T.tz[n.i] * 3 - nz; c.h += angDiff(Math.atan2(T.tz[n.i], T.tx[n.i]), c.h) * 0.1; }
     }
     // vueltas
     if (c.idx > T.N * 0.4 && c.idx < T.N * 0.6) c.half = true;
@@ -315,6 +379,7 @@
     }
     for (const o of race.T.objects) {
       for (const c of cars) {
+        if (o.type === 'block') { if (!c.remote && c.y < 2) hitBlock(race, c, o); continue; }
         let dx = o.x - c.x, dz = o.z - c.z; const d = Math.hypot(dx, dz), m = R + o.r;
         if (d < m && d > 1e-4 && c.y < 2) {
           dx /= d; dz /= d;
