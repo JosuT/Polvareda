@@ -68,6 +68,7 @@
   // Una pieza empieza donde acaba la anterior, con su misma dirección. org: [x, z, dirección] del comienzo; st: recta de la salida;
   // cl: forma del cierre automático [tipo, medida, elegido a mano]. Tipos: R recta (l), A ángulo (a), C curva (a, r); s: 1 derecha, -1 izquierda.
   const CORNER = 9, LIMITS = { l: [10, 300], a: [10, 330], aA: [10, 150], r: [11, 120] };
+  const START = 34; // recta mínima de la salida: caben los cuatro coches detrás de la línea y queda sitio delante
   const lim = (t, k, v) => { const L = LIMITS[t === 'A' && k === 'a' ? 'aA' : k]; return num(v, L[0], L[1], L[0]); };
   const arc = (o, ang, r, s) => { const c = [o[0] - Math.sin(o[2]) * r * s, o[1] + Math.cos(o[2]) * r * s], h = o[2] + ang * s; return [c[0] + Math.sin(h) * r * s, c[1] - Math.cos(h) * r * s, h]; };
   // extremo de una pieza que sale de o; f: qué parte de ella (0 a 1)
@@ -103,7 +104,7 @@
   // Rellena m.pts a partir de las piezas. m.own[i]: pieza de cada punto (-1 el cierre)
   function layout(m, cl) {
     const J = joints(m), end = J[J.length - 1], c = closing(end, J[0], cl || m.cl || ['LSL', 14]); if (!c) return false;
-    const raw = [], own = []; let st = 0; const si = m.pieces[m.st] && m.pieces[m.st].t === 'R' ? m.st : m.pieces.findIndex(q => q.t === 'R');
+    const raw = [], own = []; let st = 0; const si = startPiece(m);
     m.pieces.forEach((q, i) => { const n = Math.max(2, Math.round(sizeOf(q))); if (i === si) st = raw.length + Math.round(n * Math.max(0.5, 1 - 16 / n)); for (let k = 0; k < n; k++) { raw.push(advance(J[i], q, k / n).slice(0, 2)); own.push(i); } });
     for (const q of c) { raw.push(q); own.push(-1); } if (raw.length < 40) return false;
     const line = raw.map((q, i) => [q[0], q[1], own[i]]), rot = raw.slice(st).concat(raw.slice(0, st)); m.pts = resample(rot, 6); Object.defineProperty(m, 'line', { value: line, enumerable: false, configurable: true, writable: true }); return true;
@@ -118,12 +119,15 @@
     res.sort((a, b) => a.cost - b.cost); if (list) return res.map(q => q.cl); if (res.length) { m.cl = [...res[0].cl, 0]; layout(m); } return !!res.length;
   }
   // Recalcula tras un cambio. quick: durante un gesto, mantiene la forma del cierre
+  const startPiece = m => m.pieces[m.st] && m.pieces[m.st].t === 'R' ? m.st : m.pieces.findIndex(q => q.t === 'R');
   function solve(m, S, quick) {
+    if (!m.pieces.length) { m.cl = null; return false; }
+    const s = m.pieces[startPiece(m)]; if (s && s.l < START) s.l = START;
     if (m.cl && (quick || m.cl[2]) && layout(m)) return true;
     if (quick) for (const c of SHAPES) if (layout(m, c)) { m.cl = [...c, 0]; return true; }
     return closeBest(m, S);
   }
-  const starter = () => Object.assign(blank(), { pieces: [{ t: 'R', l: 90 }], org: [-45, 40, 0] });
+  const starter = () => Object.assign(blank(), { pieces: [] });
 
   // ---- trazado a mano alzada ----
   function resample(p, step) {
@@ -202,7 +206,7 @@
     return out;
   }
 
-  G.PolvMaps = { K, KINDS, THEME_IDS, THEME_NAMES, MAX_MAPS, blank, encode, decode, toDef, fromStroke, starter, solve, joints, closeBest, layout, advance, relax, resample, check, autoDeco, lengthOf, seaLine, setSim: s => { S0 = s; } };
+  G.PolvMaps = { K, KINDS, THEME_IDS, THEME_NAMES, MAX_MAPS, blank, encode, decode, toDef, fromStroke, starter, START, startPiece, solve, joints, closeBest, layout, advance, relax, resample, check, autoDeco, lengthOf, seaLine, setSim: s => { S0 = s; } };
   if (typeof document === 'undefined') return;
 
   // =================== Pantalla ===================
@@ -225,8 +229,9 @@
       if (m.pieces && !solve(m, S, moving)) m.pts = [];
       T = null; info = { bad: [], msg: [] };
       if (m.pts.length >= 6 && lengthOf(m.pts) > 120) { T = S.buildTrack(toDef(m, S)); info = check(T, m); }
-      else info.msg = [m.pts.length ? 'Es muy corto: dibújalo más grande.' : 'Dibuja el circuito con el dedo, de una sola pasada.'];
-      $('edMsg').innerHTML = info.msg.slice(0, 2).map(t => '<div' + (m.pts.length ? '' : ' class="ok"') + '>' + t + '</div>').join('') || (T ? '<div class="ok">Vuelta de unos ' + Math.round(T.N / 18) + ' s</div>' : '');
+      else info.msg = [m.pts.length ? 'Es muy corto: dibújalo más grande.' : m.pieces ? 'Toca el mapa donde quieras la salida.' : 'Dibuja el circuito con el dedo, de una sola pasada.'];
+      const first = m.pieces && m.pieces.length === 1 && T; if (first) info.msg = ['Salida puesta. Ahora añade una pieza.'];
+      $('edMsg').innerHTML = info.msg.slice(0, 2).map(t => '<div' + (m.pts.length && !first ? '' : ' class="ok"') + '>' + t + '</div>').join('') || (T ? '<div class="ok">Vuelta de unos ' + Math.round(T.N / 18) + ' s</div>' : '');
       $('edTest').disabled = $('edSave').disabled = !T; $('edUndo').disabled = !hist.length; draw();
     }
     const change = () => { rebuild(); draft(); };
@@ -261,7 +266,7 @@
       m.deco.forEach((q, i) => sprite(q, 1, i === sel && tab === 'deco')); if (ghost) sprite(ghost, 0.75, true);
       if (tab === 'zone' && T) for (const z of m.mud.map((q, i) => [q, 'mud', i]).concat(m.jumps.map((q, i) => [q, 'jump', i]))) { const n = S.nearest(T, z[0][0], z[0][1], -1).i, p = scr(T.x[n], T.z[n]), on = zsel && zsel[0] === z[1] && zsel[1] === z[2]; g.beginPath(); g.arc(p[0], p[1], on ? 15 : 12, 0, 7); g.fillStyle = z[1] === 'mud' ? '#8a5a34' : '#ff6a1a'; g.fill(); g.lineWidth = on ? 4 : 2; g.strokeStyle = '#fff'; g.stroke(); }
       if (tab === 'draw' && tool === 'move') m.pts.forEach((q, i) => { const p = scr(q[0], q[1]); g.beginPath(); g.arc(p[0], p[1], i === sel ? 12 : 7, 0, 7); g.fillStyle = i === sel ? '#ff6a1a' : i ? '#fff' : '#ffb800'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#20222d'; g.stroke(); });
-      if (tab === 'draw' && m.pieces && m.line) {
+      if (tab === 'draw' && m.pieces && m.pieces.length && m.line) {
         const seg = i => { g.beginPath(); let on = false; for (const q of m.line) if (q[2] === i) { const p = scr(q[0], q[1]); on ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); on = true; } if (i >= 0) { const p = scr(...J[i + 1]); g.lineTo(p[0], p[1]); } }, J = joints(m);
         g.setLineDash([9, 8]); seg(-1); g.lineWidth = sel === -2 ? 6 : 3; g.strokeStyle = sel === -2 ? '#ff6a1a' : 'rgba(255,255,255,.75)'; g.stroke(); g.setLineDash([]);
         J.forEach((q, i) => { if (!i) return; const p = scr(q[0], q[1]), k = 6.5 * s; g.beginPath(); g.moveTo(p[0] + Math.sin(q[2]) * k, p[1] - Math.cos(q[2]) * k); g.lineTo(p[0] - Math.sin(q[2]) * k, p[1] + Math.cos(q[2]) * k); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.55)'; g.stroke(); });
@@ -286,17 +291,18 @@
     function panel() {
       root.querySelectorAll('#edTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab)); const B = $('edBody'), keep = B.querySelector('.edPal'), left = keep ? keep.scrollLeft : 0; let h = '';
       if (tab === 'draw' && m.pieces) {
-        const q = m.pieces[sel], par = (k, name, unit, st) => { const L = LIMITS[q.t === 'A' ? 'aA' : k]; return '<div class="edPar"><span>' + name + '</span><button data-do="step:' + k + ':-' + st + '" aria-label="Menos">−</button><input type="range" data-par="' + k + '" min="' + L[0] + '" max="' + L[1] + '" step="1" value="' + Math.round(q[k]) + '" aria-label="' + name + '"><button data-do="step:' + k + ':' + st + '" aria-label="Más">+</button><b data-val="' + k + '">' + Math.round(q[k]) + unit + '</b></div>'; };
+        const q = m.pieces[sel], par = (k, name, unit, st) => { const L = k === 'l' && sel === startPiece(m) ? [START, LIMITS.l[1]] : LIMITS[q.t === 'A' ? 'aA' : k]; return '<div class="edPar"><span>' + name + '</span><button data-do="step:' + k + ':-' + st + '" aria-label="Menos">−</button><input type="range" data-par="' + k + '" min="' + L[0] + '" max="' + L[1] + '" step="1" value="' + Math.round(q[k]) + '" aria-label="' + name + '"><button data-do="step:' + k + ':' + st + '" aria-label="Más">+</button><b data-val="' + k + '">' + Math.round(q[k]) + unit + '</b></div>'; };
         const ico = d => '<svg viewBox="0 0 24 18" width="26" height="20"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg> ';
         h = '<div class="edRow edAdd">' + btn('piece:R', ico('M2 9H22') + 'Recta') + btn('piece:A', ico('M2 15H12L20 3') + 'Ángulo') + btn('piece:C', ico('M2 15C14 15 20 11 21 2') + 'Curva') + '</div>';
         if (q) {
           h += q.t === 'R' ? par('l', 'Largo', ' m', 5) : par('a', 'Ángulo', '°', 5) + (q.t === 'C' ? par('r', 'Radio', ' m', 2) : '');
-          h += '<div class="edRow">' + (q.t === 'R' ? btn('flag', '🏁 Salida aquí', m.st === sel) : btn('side:-1', '↰ Izquierda', q.s < 0) + btn('side:1', 'Derecha ↱', q.s > 0) + (q.t === 'A' ? [45, 90, 120] : [90, 180, 270]).map(v => btn('ang:' + v, v + '°', Math.round(q.a) === v)).join('')) + btn('delq', '🗑 Borrar') + '</div>';
+          h += '<div class="edRow">' + (q.t === 'R' ? btn('flag', '🏁 Salida aquí', m.st === sel) : btn('side:-1', '↰ Izquierda', q.s < 0) + btn('side:1', 'Derecha ↱', q.s > 0) + (q.t === 'A' ? [45, 90, 120] : [90, 180, 270]).map(v => btn('ang:' + v, v + '°', Math.round(q.a) === v)).join('')) + btn('delq', '🗑 Borrar pieza') + btn('new', 'Borrar todo') + '</div>';
         } else if (sel === -2) h += '<p>Este tramo cierra el circuito solo y se adapta a tus piezas.</p><div class="edRow">' + btn('shape', '↻ Otra forma') + '</div>';
+        else if (!m.pieces.length) h += '<p>Toca el mapa para poner la salida. Sin levantar el dedo, arrastra para orientar la recta.</p>';
         else h += '<p>Añade piezas: cada una sigue a la anterior. Toca una para cambiarla. La línea discontinua cierra el circuito sola.</p>';
-        if (!q) h += '<div class="edRow">' + btn('hand', '✏️ Pasar a mano alzada') + '</div>';
+        if (!q) h += '<div class="edRow">' + btn('hand', '✏️ Pasar a mano alzada') + (m.pieces.length ? btn('new', '🗑 Borrar todo') : '') + '</div>';
       } else if (tab === 'draw') {
-        h = '<div class="edRow">' + btn('bypiece', '▟ Por piezas') + btn('pen', '✏️ Dibujar', tool === 'pen') + btn('move', '✥ Ajustar', tool === 'move') + btn('soft', 'Suavizar') + btn('flip', 'Cambiar sentido') + '</div>';
+        h = '<div class="edRow">' + btn('bypiece', '▟ Por piezas') + btn('pen', '✏️ Dibujar', tool === 'pen') + btn('move', '✥ Ajustar', tool === 'move') + btn('soft', 'Suavizar') + btn('flip', 'Cambiar sentido') + (m.pts.length ? btn('new', '🗑 Borrar todo') : '') + '</div>';
         if (tool === 'move') h += sel >= 0 && m.pts[sel] ? '<div class="edRow">' + btn('start', '🏁 Salida aquí') + btn('addp', '+ Punto') + btn('delp', 'Borrar punto') + '</div>' : '<p>Toca un punto blanco y arrástralo.</p>'; else h += '<p>' + (m.pts.length ? 'Si dibujas otra vez, sustituye al trazado actual.' : 'Dibuja la vuelta entera. Si cruzas la pista, pongo un puente.') + ' Con dos dedos mueves y amplías el mapa.</p>';
       } else if (tab === 'zone') {
         h = '<div class="edRow">' + btn('mud', '+ Barro', tool === 'mud') + btn('jump', m.theme === 'port' ? '+ Salto de contenedores' : '+ Salto', tool === 'jump') + '</div>';
@@ -317,13 +323,13 @@
     }
     const turned = v => { const q = m.pieces[sel]; q.a = lim(q.t, 'a', v); };
     const ACT = {
-      piece(t) { if (m.pieces.length >= 80) return api.toast('No caben más piezas'); push(); const i = sel >= 0 ? sel + 1 : m.pieces.length, last = m.pieces[i - 1]; m.pieces.splice(i, 0, t === 'R' ? { t, l: 50 } : t === 'A' ? { t, a: 90, s: last && last.s || 1 } : { t, a: 90, r: 25, s: last && last.s || 1 }); if (m.st >= i) m.st++; sel = i; change(); seeEnd(); },
+      piece(t) { if (m.pieces.length >= 80) return api.toast('No caben más piezas'); push(); if (!m.pieces.length) { m.org = [view.x - START / 2, view.z, 0]; m.st = 0; m.pieces = [{ t: 'R', l: START }]; if (t === 'R') { sel = 0; change(); return; } } const i = sel >= 0 ? sel + 1 : m.pieces.length, last = m.pieces[i - 1]; m.pieces.splice(i, 0, t === 'R' ? { t, l: 50 } : t === 'A' ? { t, a: 90, s: last && last.s || 1 } : { t, a: 90, r: 25, s: last && last.s || 1 }); if (m.st >= i) m.st++; sel = i; change(); seeEnd(); },
       step(k, d) { push(); const q = m.pieces[sel]; q[k] = lim(q.t, k, Math.round(q[k]) + +d); change(); },
       side(s) { push(); m.pieces[sel].s = +s; change(); }, ang(v) { push(); turned(+v); change(); }, flag() { push(); m.st = sel; change(); },
-      delq() { if (m.pieces.length < 2) return api.toast('Tiene que quedar al menos una pieza'); push(); m.pieces.splice(sel, 1); if (m.st >= sel && m.st) m.st--; sel = Math.min(sel, m.pieces.length - 1); change(); },
+      delq() { push(); m.pieces.splice(sel, 1); if (m.st >= sel && m.st) m.st--; sel = Math.min(sel, m.pieces.length - 1); change(); },
       shape() { push(); const L = closeBest(m, S, true), i = m.cl ? L.findIndex(c => c[0] === m.cl[0] && c[1] === m.cl[1]) : -1; if (L.length) m.cl = [...L[(i + 1) % L.length], 1]; change(); },
-      hand() { push(); m.pts = resample(m.pts, 20); m.pieces = null; sel = -1; tool = 'move'; change(); },
-      bypiece() { push(); const n = m.pts.length; Object.assign(m, { pieces: starter().pieces, org: starter().org, st: 0, cl: null, mud: [], jumps: [] }); sel = 0; change(); fit(); if (n) api.toast('Empiezas uno nuevo por piezas. Para volver al anterior, dale a deshacer ↶'); },
+      hand() { push(); m.pts = m.pts.length ? resample(m.pts, 20) : []; m.pieces = null; sel = -1; tool = m.pts.length ? 'move' : 'pen'; change(); },
+      bypiece() { push(); const n = m.pts.length; Object.assign(m, { pieces: [], pts: [], st: 0, cl: null, mud: [], jumps: [] }); sel = -1; tool = ''; change(); home(); if (n) api.toast('Empiezas uno nuevo por piezas. Para volver al anterior, dale a deshacer ↶'); },
       pen() { tool = 'pen'; sel = -1; }, move() { tool = 'move'; sel = -1; },
       soft() { if (!m.pts.length) return; push(); m.pts = relax(m.pts.map((q, i, p) => { const a = p[(i - 1 + p.length) % p.length], b = p[(i + 1) % p.length]; return [q[0] + ((a[0] + b[0]) / 2 - q[0]) * 0.35, q[1] + ((a[1] + b[1]) / 2 - q[1]) * 0.35]; }), 11); change(); },
       flip() { if (!m.pts.length || m.pieces) return; push(); m.pts = [m.pts[0], ...m.pts.slice(1).reverse()]; sel = -1; change(); },
@@ -338,7 +344,7 @@
       sea() { push(); m.sea = !m.sea; change(); if (m.sea) fit(); },
       copy() { const c = encode(m); const ok = () => api.toast('Código copiado'); const show = () => ask('Copia este código', c, null); try { navigator.clipboard.writeText(c).then(ok, show); } catch (e) { show(); } },
       paste() { ask('Pega aquí el código', '', t => { const n = decode(t); if (!n) { api.toast('Ese código no es válido'); return false; } push(); if (api.has(n.id)) n.id = rid(); m = n; sel = -1; zsel = null; change(); fit(); panel(); return true; }); },
-      new() { push(); m = starter(); sel = 0; zsel = null; tab = 'draw'; tool = ''; change(); fit(); },
+      new() { push(); const saved = api.has(m.id), theme = m.theme; m = starter(); m.theme = theme; sel = -1; zsel = null; tab = 'draw'; tool = ''; change(); home(); api.toast(saved ? 'Mapa vacío. El circuito guardado sigue en tu lista.' : 'Mapa vacío. Si te arrepientes, dale a deshacer ↶'); },
       del() { ask('¿Borrar «' + m.name + '»?', null, () => { api.remove(m.id); m = blank(); hist = []; draft(); close(); return true; }, 'Borrar'); },
     };
     // cuadro propio: los avisos del navegador no funcionan dentro de Claude
@@ -359,8 +365,8 @@
       if (t.id === 'edRot') q.a = t.value * Math.PI / 180; else if (t.id === 'edSize') q.s = +t.value; else if (t.id === 'edLen') m.mud[zsel[1]][2] = +t.value; else if (t.id === 'edLaps') { m.laps = +t.value; $('edLapN').textContent = m.laps; } else if (t.id === 'edName') m.name = t.value.trim().slice(0, 18) || 'Mi circuito'; else return;
       if (t.id === 'edRot' || t.id === 'edSize') draw(); else change(); });
     root.addEventListener('change', () => { slide = null; change(); });
-    $('edUndo').onclick = () => { if (!hist.length) return; m = JSON.parse(hist.pop()); sel = -1; zsel = null; slide = null; change(); panel(); };
-    $('edBack').onclick = () => { if (dirty && T) ask('Hay cambios sin guardar', null, () => { store(); close(); return true; }, 'Guardar y salir'), addLeave(); else close(); };
+    $('edUndo').onclick = () => { if (!hist.length) return; m = JSON.parse(hist.pop()); sel = -1; zsel = null; slide = null; if (tab === 'draw') tool = m.pieces ? '' : m.pts.length ? tool || 'move' : 'pen'; change(); panel(); };
+    $('edBack').onclick = () => { if (!m.pts.length) { draft(); return close(); } if (dirty && T) ask('Hay cambios sin guardar', null, () => { store(); close(); return true; }, 'Guardar y salir'), addLeave(); else close(); };
     function addLeave() { const r = document.querySelector('.modal:last-of-type .row'); if (!r) return; const b = document.createElement('button'); b.textContent = 'Salir sin guardar'; b.onclick = e => { e.stopPropagation(); r.closest('.modal').remove(); close(); }; r.insertBefore(b, r.lastChild); r.lastChild.textContent = 'Seguir'; }
     function store() { const ok = api.save(JSON.parse(snap())); if (ok) dirty = false; return ok; }
     $('edSave').onclick = () => { if (!T) return; if (store()) { api.toast('Guardado en tu lista de circuitos'); panel(); } };
@@ -368,6 +374,7 @@
     const zoom = (f, x, y) => { const a = wor(x, y); view.s = Math.max(0.35, Math.min(14, view.s * f)); const b = wor(x, y); view.x += a[0] - b[0]; view.z += a[1] - b[1]; draw(); };
     $('edIn').onclick = () => zoom(1.4, W / 2, mapH() / 2); $('edOut').onclick = () => zoom(1 / 1.4, W / 2, mapH() / 2); $('edFit').onclick = () => fit();
     function fit() { if (!m.pts.length) return; const xs = m.pts.map(p => p[0]), zs = m.pts.map(p => p[1]), a = Math.min(...xs) - 22, b = Math.max(...xs) + 22, c = Math.min(...zs) - (m.sea ? 52 : 22), d = Math.max(...zs) + 22; const top = 50, hh = mapH() - top; const side = 56; /* botones de zoom */ view.s = Math.min((W - side) / (b - a), hh / (d - c)); view.x = (a + b) / 2 + side / 2 / view.s; view.z = (c + d) / 2 - top / 2 / view.s; draw(); }
+    function home() { view = { x: 0, z: 0, s: Math.min(W, mapH()) / 200 }; draw(); }
     // si el final de la pieza queda fuera de la vista, encuadra todo
     function seeEnd() { const p = scr(...joints(m)[sel + 1]); if (p[0] < 30 || p[0] > W - 60 || p[1] < 70 || p[1] > mapH() - 30) fit(); }
     function size() { W = root.clientWidth || innerWidth; H = root.clientHeight || innerHeight; if (wide()) W -= $('edPanel').offsetWidth; const d = devicePixelRatio; if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); cv.style.width = W + 'px'; cv.style.height = H + 'px'; } draw(); }
@@ -379,9 +386,12 @@
     function hitDeco(w) { let b = -1, bd = 1e9; m.deco.forEach((q, i) => { const f = foot(q), c = Math.cos(q.a), s = Math.sin(q.a), dx = w[0] - q.x, dz = w[1] - q.z, u = dx * c - dz * s, v = dx * s + dz * c, pad = 9 / view.s, ex = Math.abs(u) - f[0] / 2, ez = Math.abs(v) - f[1] / 2; if (ex < pad && ez < pad) { const d = Math.max(ex, ez, 0) * 50 + f[0] * f[1] * 0.01 + Math.hypot(dx, dz) * 0.1 - (i === sel ? 5 : 0); if (d < bd) { bd = d; b = i; } } }); return b; }
     cv.addEventListener('pointerdown', e => {
       e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} const p = pos(e); P.set(e.pointerId, p); if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-      if (P.size === 2) { moving = false; if (act && act.undo) { m = JSON.parse(hist.pop()); change(); } stroke = null; const [a, b] = [...P.values()]; act = { t: 'pinch', d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; draw(); return; }
+      if (P.size === 2) { moving = false; if (act && act.undo) { m = JSON.parse(hist.pop()); if (m.pieces && !m.pieces[sel]) sel = -1; change(); panel(); } stroke = null; const [a, b] = [...P.values()]; act = { t: 'pinch', d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; draw(); return; }
       if (P.size > 2) return; const w = wor(...p);
       if (tab === 'draw' && tool === 'pen') { stroke = [w]; act = { t: 'pen' }; }
+      else if (tab === 'draw' && m.pieces && !m.pieces.length) { // mapa vacío: aquí empieza la recta de salida
+        push(); m.org = [w[0], w[1], 0]; m.st = 0; m.pieces = [{ t: 'R', l: START }]; sel = 0; act = { t: 'end', o: m.org.slice(), off: [0, 0], undo: true, wait: p }; change(); panel();
+      }
       else if (tab === 'draw' && m.pieces) {
         const J = joints(m), near = o => { const s = scr(o[0], o[1]); return Math.hypot(s[0] - p[0], s[1] - p[1]); }, old = sel;
         if (sel >= 0 && near(J[sel + 1]) < 28) act = { t: 'end', o: J[sel], off: [J[sel + 1][0] - w[0], J[sel + 1][1] - w[1]] };
@@ -401,9 +411,10 @@
       if (act.t === 'pan') { if (act.tap && Math.hypot(p[0] - act.p[0], p[1] - act.p[1]) < 8) return; act.tap = false; view.x -= (p[0] - old[0]) / view.s; view.z -= (p[1] - old[1]) / view.s; draw(); return; }
       if (!act.undo) { if (Math.hypot(p[0] - old[0], p[1] - old[1]) < 0.5) return; push(); act.undo = true; }
       if (act.t === 'end' || act.t === 'org') {
+        if (act.wait) { if (Math.hypot(p[0] - act.wait[0], p[1] - act.wait[1]) < 24) return; act.wait = null; }
         const x = w[0] + act.off[0], z = w[1] + act.off[1], o = act.o, q = m.pieces[sel];
         if (act.t === 'org') { m.org[0] = x; m.org[1] = z; }
-        else if (q.t === 'R') { const dx = x - o[0], dz = z - o[1]; if (!sel) { let g = Math.atan2(dz, dx); const st = Math.PI / 12, n = Math.round(g / st) * st; if (Math.abs(g - n) < 0.06) g = n; m.org[2] = o[2] = g; q.l = lim('R', 'l', Math.hypot(dx, dz)); } else q.l = lim('R', 'l', dx * Math.cos(o[2]) + dz * Math.sin(o[2])); }
+        else if (q.t === 'R') { const dx = x - o[0], dz = z - o[1]; if (!sel) { let g = Math.atan2(dz, dx); const st = Math.PI / 12, n = Math.round(g / st) * st; if (Math.abs(g - n) < 0.06) g = n; m.org[2] = o[2] = g; q.l = lim('R', 'l', Math.hypot(dx, dz)); } else q.l = lim('R', 'l', dx * Math.cos(o[2]) + dz * Math.sin(o[2])); if (sel === startPiece(m)) q.l = Math.max(START, q.l); }
         else if (q.t === 'A') { let g = (Math.atan2(z - o[1], x - o[0]) - o[2]) * 180 / Math.PI; g = ((g + 540) % 360) - 180; if (Math.abs(g) > 3) { q.s = g < 0 ? -1 : 1; let v = Math.min(150, Math.abs(g) * 2); const n = Math.round(v / 15) * 15; if (Math.abs(v - n) < 3) v = n; q.a = lim('A', 'a', v); } }
         else { const f = -Math.sin(o[2]) * (x - o[0]) + Math.cos(o[2]) * (z - o[1]), u = Math.cos(o[2]) * (x - o[0]) + Math.sin(o[2]) * (z - o[1]), d2 = f * f + u * u; if (Math.abs(f) > 1.5) { // círculo tangente al comienzo que pasa por el dedo
           const s = f < 0 ? -1 : 1, r = d2 / (2 * Math.abs(f)); q.s = s; q.r = lim('C', 'r', r); let v = M2(Math.atan2(u, r - Math.abs(f))) * 180 / Math.PI; const n = Math.round(v / 15) * 15; if (Math.abs(v - n) < 3) v = n; q.a = lim('C', 'a', v); } }
@@ -436,7 +447,7 @@
     function close() { root.classList.add('hidden'); api.exit(); }
     function show() { root.classList.remove('hidden'); size(); panel(); rebuild(); }
     return {
-      open(map) { let d = null; if (!map) try { d = decode(localStorage.getItem('polvareda.borrador') || ''); } catch (e) {} if (d && api.has(d.id)) d = null; m = map ? JSON.parse(JSON.stringify(map)) : d || starter(); hist = []; dirty = !!d; sel = -1; zsel = null; tab = 'draw'; tool = m.pieces ? '' : m.pts.length ? 'move' : 'pen'; if (m.pieces && !map && !d) sel = 0; group = { meadow: 'campo', circuit: 'carreras', dunes: 'desierto', desert: 'desierto', port: 'puerto' }[m.theme]; show(); if (m.pts.length) fit(); else { view = { x: 0, z: 0, s: Math.min(W, mapH()) / 260 }; draw(); } },
+      open(map) { let d = null; if (!map) try { d = decode(localStorage.getItem('polvareda.borrador') || ''); } catch (e) {} if (d && api.has(d.id)) d = null; m = map ? JSON.parse(JSON.stringify(map)) : d || starter(); hist = []; dirty = !!d; sel = -1; zsel = null; tab = 'draw'; tool = m.pieces ? '' : m.pts.length ? 'move' : 'pen'; group = { meadow: 'campo', circuit: 'carreras', dunes: 'desierto', desert: 'desierto', port: 'puerto' }[m.theme]; show(); if (m.pts.length) fit(); else home(); },
       back: show, get map() { return m; },
     };
   };
