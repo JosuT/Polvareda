@@ -28,6 +28,7 @@
   // ---------- Pistas ----------
   // Cada pista es un circuito cerrado de puntos de control; se suaviza con una spline Catmull-Rom.
   const PORT = ([px, py]) => [px - 1100, py - 950]; // píxeles del dibujo del puerto → coordenadas de la pista
+  const KART = ([px, py]) => [px - 600, py - 450]; // píxeles del plano del karting → coordenadas de la pista
   const TRACKS = [
     {
       id: 'pradera', name: 'Pradera', theme: 'meadow', w: 13, scale: 0.72, seed: 7,
@@ -77,6 +78,19 @@
       blocks: [[440, 815, 0.56], [1391, 493, -0.08], [1532, 541, 0]].map(([x, y, a]) => [...PORT([x, y]), a]),
       water: [[-3500, -1460], [160, 480], [740, 782], [862, 782], [826, 436], [1300, 400], [2045, 366], [6000, 250]].map(PORT),
     },
+    {
+      // Karting indoor de Burgos, calcado del plano que mandó Josu. pts: eje de cada calle; rails: las barreras del plano,
+      // que dan a cada tramo su anchura real (ver railLimits). El puente pasa por encima de dos calles.
+      id: 'karting', name: 'Karting Burgos', theme: 'kart', w: 20, shoulder: 1.5, scale: 0.27, seed: 63, laps: 2, clean: true, slick: true,
+      pts: [[370, 622], [430, 680], [500, 730], [580, 772], [680, 795], [780, 800], [865, 780], [920, 730], [938, 650], [938, 540], [928, 430], [890, 362], [835, 345], [787, 380], [768, 450], [762, 520], [735, 590], [680, 632], [610, 635],
+        [540, 603], [475, 555], [430, 505], [420, 450], [444, 408], [510, 376], [590, 350], [645, 305], [677, 245], [685, 180], [700, 130], [745, 104], [820, 99], [900, 99], [960, 110], [988, 150], [973, 192], [925, 203], [850, 203], [735, 203],
+        [640, 203], [530, 203], [440, 203], [370, 206], [320, 232], [306, 285], [310, 340], [345, 374], [400, 354], [460, 312], [525, 285], [567, 250], [582, 200], [580, 150], [555, 119], [500, 108], [400, 108], [310, 110], [250, 132], [222, 185],
+        [218, 260], [220, 340], [238, 420], [275, 490], [320, 560]].map(KART),
+      bridges: [38, 40],
+      rails: [[[632, 250], [632, 90], [600, 62], [240, 62], [195, 80], [178, 120], [178, 400], [240, 530], [370, 660], [520, 780], [640, 830], [760, 850], [930, 850], [985, 825], [1012, 770], [1012, 370], [985, 310], [920, 268], [850, 262], [780, 272], [720, 320], [682, 385], [688, 500], [672, 545], [630, 570], [580, 552], [520, 500], [490, 460], [497, 435], [600, 405], [670, 350], [715, 300], [738, 250], [960, 243], [1010, 225], [1040, 165], [1030, 110], [980, 60], [930, 50], [690, 52], [650, 75], [638, 155], [638, 250]],
+        [[530, 250], [530, 155], [290, 158], [270, 180], [268, 370], [290, 420], [350, 435], [385, 400], [440, 350], [520, 325], [600, 300], [630, 250]], [[290, 420], [370, 530]], [[385, 400], [362, 470], [372, 530], [480, 620], [600, 690], [740, 735], [830, 710], [858, 650], [855, 540], [848, 440], [836, 445], [855, 540]],
+        [[345, 340], [345, 250], [530, 250]], [[735, 250], [735, 150], [940, 150]]].map(l => l.map(KART)),
+    },
   ];
 
   function catmull(p0, p1, p2, p3, t) {
@@ -113,7 +127,7 @@
       const a = (i - 3 + N) % N, b = (i + 3) % N;
       curv[i] = angDiff(Math.atan2(tz[b], tx[b]), Math.atan2(tz[a], tx[a])) / 6;
     }
-    const T = { def, N, x: xs, z: zs, tx, tz, nx, nz, curv, w: def.w, half: def.w / 2, wall: def.w / 2 + CFG.shoulder };
+    const T = { def, N, x: xs, z: zs, tx, tz, nx, nz, curv, w: def.w, half: def.w / 2, wall: def.w / 2 + (def.shoulder || CFG.shoulder) };
     T.laps = def.laps || CFG.laps;
     T.kerb = kerbs(T);
     // hasta dónde llega el muro a cada lado: en el interior de una horquilla no puede pasar del centro de la curva
@@ -123,9 +137,26 @@
     // circuitos del creador: el barro y los saltos se guardan como posiciones [x, z, largo]
     for (const [x, z, len] of def.mudAt || []) { const c = nearest(T, x, z, -1).i, h = Math.round(len / 2); for (let d = -h; d <= h; d++) T.mud[(c + d + 2 * N) % N] = 1; }
     T.water = (def.water || []).map(([x, z]) => [x * def.scale, z * def.scale]);
-    heights(T, at);
+    heights(T, at); if (def.rails) railLimits(T);
     T.objects = placeObjects(T).filter(o => clearSpot(T, o.x, o.z)).concat(fixedBlocks(T));
     return T;
+  }
+
+  // Calles de anchura variable: el límite a cada lado es la primera barrera del plano que se encuentra hacia ese lado
+  const RAIL = 0.65; // medio grosor de la barrera de neumáticos
+  function railLimits(T) {
+    const N = T.N, k = T.def.scale, seg = []; for (const l of T.def.rails) for (let i = 1; i < l.length; i++) seg.push([l[i - 1][0] * k, l[i - 1][1] * k, (l[i][0] - l[i - 1][0]) * k, (l[i][1] - l[i - 1][1]) * k]);
+    for (const [L, s] of [[T.limP, 1], [T.limM, -1]]) {
+      const raw = L.slice(), full = T.wall - CFG.carR;
+      for (let i = 0; i < N; i++) {
+        if (T.y[i] > 0.1) { raw[i] = full; continue; } // el puente y sus rampas, siempre igual de anchos
+        const dx = T.nx[i] * s, dz = T.nz[i] * s; let d = 1e9;
+        for (const [x, z, ex, ez] of seg) { const den = dx * ez - dz * ex; if (Math.abs(den) < 1e-6) continue; const t = ((x - T.x[i]) * ez - (z - T.z[i]) * ex) / den, u = ((x - T.x[i]) * dz - (z - T.z[i]) * dx) / den; if (t > 2 && u >= 0 && u <= 1) d = Math.min(d, t); }
+        const inner = T.curv[i] * s > 0 ? 0.9 / Math.abs(T.curv[i]) : 1e9;
+        raw[i] = Math.min(inner, d > 60 ? full : Math.max(6, Math.min(17.5, d - CFG.carR - RAIL)));
+      }
+      for (let i = 0; i < N; i++) { let v = 1e9; for (let d = -24; d <= 24; d++) v = Math.min(v, raw[(i + d + N) % N] + 0.3 * Math.abs(d)); L[i] = v; } // sin escalones
+    }
   }
 
   // Pianos en el interior de las curvas (solo circuitos de asfalto): 1 a la izquierda, -1 a la derecha, 0 sin piano
@@ -379,7 +410,7 @@
   function trackContact(race, c) {
     const T = race.T, n = nearest(T, c.x, c.z, c.idx);
     const prev = c.idx; c.idx = n.i; c.mud = !!T.mud[n.i];
-    c.off = Math.abs(n.lat) > T.half + (T.kerb[n.i] && T.kerb[n.i] === Math.sign(n.lat) ? 1.6 : 0.3); // el piano no frena
+    c.off = !T.def.slick && Math.abs(n.lat) > T.half + (T.kerb[n.i] && T.kerb[n.i] === Math.sign(n.lat) ? 1.6 : 0.3); // el piano no frena
     const lim = n.lat > 0 ? T.limP[n.i] : T.limM[n.i];
     if (Math.abs(n.lat) > lim) {
       const s = Math.sign(n.lat), over = Math.abs(n.lat) - lim;

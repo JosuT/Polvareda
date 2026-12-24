@@ -353,6 +353,7 @@ function migrate(d) {
   if (!o.owned[o.sel]) o.sel = Object.keys(o.owned)[0];
   if (!Array.isArray(o.chests) || o.chests.length !== 4) o.chests = [null, null, null, null];
   loadMine(o);
+  if (o.track >= (o.nb || 6)) o.track += BUILTIN - (o.nb || 6); o.nb = BUILTIN;
   if (typeof o.track !== 'number' || !S.TRACKS[o.track]) o.track = 0;
   return o;
 }
@@ -401,14 +402,17 @@ const THEMES = {
   circuit: { ground: 0x4f853c, shoulder: 0x5c9147, road: 0x3a3d45, wallA: 0xe9ecf0, wallB: 0xaeb4bd, leaf: [0x4f9a3a, 0x3d8030, 0x63aa42], trunk: 0x7a5234, rock: 0xbab4cc, smokeOff: 0xd6c39a, bg: 0x4f853c, gravel: 0xbda878, side: 0xa7abb2, race: true },
   dunes: { ground: 0xc59660, shoulder: 0xb0804e, road: 0x41444c, wallA: 0xf3efe6, wallB: 0xc8452f, leaf: [0x5c9e4a, 0x4b8a3c, 0x6fb055], trunk: 0x9a6a44, rock: 0xb8794f, smokeOff: 0xe6c394, bg: 0xc59660, gravel: 0xcfae78, side: 0xb98a5c, race: true },
   port: { ground: 0x7d8286, shoulder: 0x8d9194, road: 0x2f3238, wallA: 0xf0f0ec, wallB: 0xf2b21b, leaf: [0x4f9a3a, 0x3d8030, 0x63aa42], trunk: 0x7a5234, rock: 0x8a8f94, smokeOff: 0xb4b7b8, bg: 0x1d6f86, side: 0x8d9194, mud: 0x5b3b22, line: 0.22 },
+  kart: { ground: 0x2b2e34, floor: 0x9da1a6, shoulder: 0x50545a, road: 0x50545a, wallA: 0xf3f3ef, wallB: 0x1c1e23, leaf: [0x4f9a3a, 0x3d8030, 0x63aa42], trunk: 0x7a5234, rock: 0x8a8f94, smokeOff: 0xc4c7ca, bg: 0x2b2e34, side: 0x8b9097, tyres: true },
 };
 function lambert(c, flat) { return flat ? new THREE.MeshPhongMaterial({ color: c, flatShading: true, shininess: 0, specular: 0x000000 }) : new THREE.MeshLambertMaterial({ color: c }); }
 function carColor(id) { const o = save.owned[id]; const car = byId(id); return o && o.paint >= 0 ? PAINTS[o.paint] : car.color; }
 
+// a y b: posición lateral de cada borde, fija o según la muestra
 function ribbon(T, a, b, y, color, keep) {
   const N = T.N, pos = new Float32Array(N * 6), idx = [];
+  const at = v => typeof v === 'function' ? v : () => v, A = at(a), B = at(b);
   for (let i = 0; i < N; i++) {
-    pos.set([T.x[i] + T.nx[i] * a, y + T.y[i], T.z[i] + T.nz[i] * a, T.x[i] + T.nx[i] * b, y + T.y[i], T.z[i] + T.nz[i] * b], i * 6);
+    const a = A(i), b = B(i); pos.set([T.x[i] + T.nx[i] * a, y + T.y[i], T.z[i] + T.nz[i] * a, T.x[i] + T.nx[i] * b, y + T.y[i], T.z[i] + T.nz[i] * b], i * 6);
     const j = (i + 1) % N; if (!T.air[i] && (!keep || keep(i))) idx.push(i * 2, i * 2 + 1, j * 2, i * 2 + 1, j * 2 + 1, j * 2);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
@@ -446,6 +450,7 @@ function scatter(T, theme, r, group) {
     spots.push([x, z]);
   }
   const desert = theme === THEMES.desert, d = new THREE.Object3D();
+  if (theme === THEMES.kart) { kartScenery(T, r, group); return; }
   if (theme === THEMES.port) { portScenery(T, r, group); return; }
   if (theme.race) { circuitScenery(T, spots, r, group); return; }
   if (!desert && window.SceneryModels) { meadowScenery(T, spots, r, group); return; }
@@ -824,6 +829,72 @@ function walls(T, theme, group, over) {
   m.count = k; m.castShadow = true; m.receiveShadow = true; group.add(m); return m;
 }
 
+// ---------- Karting ----------
+// Barreras de pilas de neumáticos, a tramos blancos y negros
+function tyreWalls(T, theme, group, over) {
+  const v = (x, y) => new THREE.Vector2(x, y), prof = []; for (let k = 0; k < 3; k++) { const y = k * 0.38; prof.push(v(0.5, y), v(0.67, y + 0.1), v(0.67, y + 0.28)); } prof.push(v(0.5, 1.14), v(0.28, 1.1), v(0.2, 0.8));
+  const at = [], R1 = S.CFG.carR + 0.65;
+  for (const s of [1, -1]) {
+    let px = 1e9, pz = 1e9, n = 0;
+    for (let f = 0; f < T.N; f += 0.25) {
+      const i = Math.floor(f), j = (i + 1) % T.N, t = f - i, mix = a => a[i] + (a[j] - a[i]) * t, lat = s * (mix(s > 0 ? T.limP : T.limM) + R1), x = mix(T.x) + mix(T.nx) * lat, z = mix(T.z) + mix(T.nz) * lat;
+      if (!!T.over[i] !== over || Math.hypot(x - px, z - pz) < 1.34 || S.otherRoad(T, x, z, i, 5, T.y[i], true) || S.nearest(T, x, z, i).d < Math.abs(lat) - 1.2) continue;
+      px = x; pz = z; const y = mix(T.y); if (at.some(q => Math.abs(q[1] - y) < 2 && Math.hypot(q[0] - x, q[2] - z) < 1.1)) continue; // dos calles comparten barrera
+      at.push([x, y, z, Math.floor(n++ / 3) % 2]);
+    }
+  }
+  const m = new THREE.InstancedMesh(new THREE.LatheGeometry(prof, 9), lambert(0xffffff), at.length), d = new THREE.Object3D(), c = [new THREE.Color(theme.wallA), new THREE.Color(theme.wallB)];
+  at.forEach(([x, y, z, k], i) => { d.position.set(x, y, z); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, c[k]); });
+  m.castShadow = m.receiveShadow = true; group.add(m); return m;
+}
+// Karts aparcados: items = [x, z, giro, color]
+function karts(items, group) {
+  const d = new THREE.Object3D(), base = new THREE.Matrix4(), dark = 0x1c1e23, wheel = new THREE.CylinderGeometry(0.27, 0.27, 0.3, 10).rotateX(Math.PI / 2), box = (a, b, c) => new THREE.BoxGeometry(a, b, c);
+  const parts = [[box(1.9, 0.1, 0.75), 0x8f959c, [[0, 0.16, 0]]], [box(0.95, 0.24, 0.26), null, [[0.05, 0.28, 0.6], [0.05, 0.28, -0.6]]], [box(0.34, 0.24, 1.25), null, [[1.12, 0.26, 0]]], [box(0.5, 0.3, 0.42), null, [[0.72, 0.36, 0]]], [box(0.18, 0.24, 1.2), null, [[-1.08, 0.28, 0]]],
+    [box(0.5, 0.16, 0.5), dark, [[-0.3, 0.3, 0]]], [box(0.14, 0.5, 0.5), dark, [[-0.56, 0.52, 0]]], [box(0.45, 0.34, 0.3), 0x6d737b, [[-0.62, 0.38, 0.42]]], [new THREE.TorusGeometry(0.17, 0.035, 5, 10).rotateY(Math.PI / 2), dark, [[0.3, 0.62, 0]]], [wheel, dark, [[0.75, 0.27, 0.62], [0.75, 0.27, -0.62], [-0.78, 0.27, 0.62], [-0.78, 0.27, -0.62]]]];
+  for (const [g, col, spots] of parts) {
+    const m = new THREE.InstancedMesh(g, lambert(0xffffff, true), items.length * spots.length); let n = 0;
+    for (const [x, z, a, paint] of items) { d.position.set(x, 0.03, z); d.rotation.set(0, a, 0); d.scale.set(1.25, 1.25, 1.25); d.updateMatrix(); for (const p of spots) { base.makeTranslation(...p).premultiply(d.matrix); m.setMatrixAt(n, base); m.setColorAt(n++, new THREE.Color(col === null ? paint : col)); } }
+    m.castShadow = true; group.add(m);
+  }
+}
+// La nave: suelo de hormigón, paredes, boxes con karts, podio, gradas y publicidad
+function kartScenery(T, r, group) {
+  const K = T.def.scale, P = (x, y) => [(x - 600) * K, (y - 450) * K], x0 = P(178, 0)[0] - 20, x1 = P(1040, 0)[0] + 20, z0 = P(0, 52)[1] - 20, z1 = P(0, 852)[1] + 18, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, W = x1 - x0, D = z1 - z0;
+  const flat = (w, h, x, z, y, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; group.add(m); return m; };
+  const block = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; group.add(m); return m; };
+  // losas de hormigón con juntas
+  const c = document.createElement('canvas'); c.width = c.height = 128; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, 128, 128); q.fillStyle = '#d5d7da'; q.fillRect(0, 0, 128, 2); q.fillRect(0, 0, 2, 128);
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(W / 12, D / 12);
+  const floor = lambert(THEMES.kart.floor); floor.map = tex; flat(W, D, cx, cz, 0.008, floor);
+  const wall = lambert(0xe6e8ea), band = lambert(0xff6a1a), H = 5;
+  for (const [w, d, x, z] of [[W + 1, 0.8, cx, z0], [W + 1, 0.8, cx, z1], [0.8, D, x0, cz], [0.8, D, x1, cz]]) { block(w, H, d, x, H / 2, z, wall); block(w + 0.1, 0.7, d + 0.1, x, H - 0.9, z, band); }
+  // rótulo pintado en el suelo de la isla central
+  const t = document.createElement('canvas'); t.width = 512; t.height = 256; const g = t.getContext('2d'); g.fillStyle = '#23262c'; g.textAlign = 'center'; g.font = '900 104px Rubik, sans-serif'; g.fillText('KARTING', 256, 112); g.fillStyle = '#e2521a'; g.fillText('BURGOS', 256, 218);
+  const sign = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(t), transparent: true }); const [ix, iz] = P(603, 482); flat(25, 12.5, ix, iz, 0.03, sign);
+  // boxes: karts en batería en la esquina que deja libre el trazado
+  const [bx, bz] = P(270, 780), paints = [0xe23b3b, 0x2f6fd0, 0xf5c518, 0x3aa35b, 0xff6a1a, 0xf4f4f4, 0x7a3fc0, 0x24a5b5], list = [], line = lambert(0xf5c518);
+  flat(38, 26, bx, bz, 0.02, lambert(0x6a6f76));
+  for (let k = 0; k < 14; k++) { const x = bx - 15 + (k % 7) * 5, z = bz + (k < 7 ? -7 : 7); if (k !== 3 && k !== 9) list.push([x, z, (k < 7 ? -1 : 1) * 1.15, paints[k % 8]]); flat(0.18, 5, x - 2.5, z, 0.035, line); }
+  karts(list, group);
+  // podio
+  const [px, pz] = P(405, 822), pod = lambert(0xf3f3ef); for (const [dx, h] of [[0, 1.8], [-2.6, 1.3], [2.6, 0.9]]) block(2.5, h, 2.5, px + dx, h / 2, pz, pod);
+  // gradas y publicidad pegadas a las paredes
+  const stands = []; for (const x of [300, 520, 800, 960]) stands.push([P(x, 0)[0], z0 + 7, 15, 0]); for (const y of [420, 620]) stands.push([x1 - 7, P(0, y)[1], 15, -Math.PI / 2]);
+  if (window.SceneryModels) { place(group, 'stand', stands); crowd(stands, r, group); }
+  const ads = [hoarding('POLVAREDA', '#ff6a1a', '#fff'), hoarding('KARTING BURGOS', '#17408b', '#fff'), hoarding('DERRAPE', '#f5c518', '#111')], back = lambert(0x6d727b, true), ag = new THREE.BoxGeometry(11, 1.8, 0.25);
+  const ad = (x, z, a, n) => { const m = new THREE.Mesh(ag, [back, back, back, back, ads[n % 3], back]); m.position.set(x, 1.2, z); m.rotation.order = 'YXZ'; m.rotation.set(-0.3, a, 0); m.castShadow = true; group.add(m); };
+  for (let k = 0, x = 190; x < 1040; x += 56, k++) if (!stands.some(s => s[3] === 0 && Math.abs(s[0] - P(x, 0)[0]) < 14)) ad(P(x, 0)[0], z0 + 1.4, 0, k);
+  for (let k = 0, y = 130; y < 700; y += 62, k++) ad(x0 + 1.4, P(0, y)[1], Math.PI / 2, k);
+  // parrilla
+  const paint = new THREE.MeshLambertMaterial({ color: 0xf2f2f2 });
+  for (const [b, s] of [[6, -1], [6, 1], [13, -1], [13, 1]]) {
+    const k = T.N - b, bxs = new THREE.Group(), lat = s * T.w * 0.22;
+    for (const [w, h, x, z] of [[0.22, 2.8, 2.3, 0], [1.4, 0.22, 1.6, -1.3], [1.4, 0.22, 1.6, 1.3]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), paint); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.045, z); bxs.add(m); }
+    bxs.position.set(T.x[k] + T.nx[k] * lat, 0, T.z[k] + T.nz[k] * lat); bxs.rotation.y = -Math.atan2(T.tz[k], T.tx[k]); group.add(bxs);
+  }
+}
+
 function startGate(T, group) {
   const i = 0, a = -Math.atan2(T.tz[i], T.tx[i]);
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32; const x = cv.getContext('2d');
@@ -899,11 +970,11 @@ function buildWorld(race, looks) {
   const fade = [];
   for (const over of [false, true]) {
     const keep = i => !!T.over[i] === over && !T.stack[i], dry = i => keep(i) && !T.mud[i], lw = theme.line || 0.35;
-    const parts = [ribbon(T, -T.wall - 0.5, -T.half, 0.015, theme.shoulder, keep), ribbon(T, T.half, T.wall + 0.5, 0.015, theme.shoulder, keep), ribbon(T, -T.half, T.half, 0.02, theme.road, dry),
+    const R1 = S.CFG.carR + 0.65, parts = theme.tyres ? [ribbon(T, i => -T.limM[i] - R1, i => T.limP[i] + R1, 0.02, theme.road, keep), ribbon(T, i => T.curv[i] * 40 - 2.6, i => T.curv[i] * 40 + 2.6, 0.026, 0x45484e, keep), sides(T, theme.side, keep)] : [ribbon(T, -T.wall - 0.5, -T.half, 0.015, theme.shoulder, keep), ribbon(T, T.half, T.wall + 0.5, 0.015, theme.shoulder, keep), ribbon(T, -T.half, T.half, 0.02, theme.road, dry),
       ribbon(T, -T.half, -T.half + lw, 0.025, 0xe9e6dc, dry), ribbon(T, T.half - lw, T.half, 0.025, 0xe9e6dc, dry), sides(T, theme.side || (theme.wallB === 0xf6f2ea ? 0xc98a6c : 0xa9825c), keep)];
     if (theme.mud) parts.push(mudRoad(T, theme.mud, i => keep(i) && T.mud[i]));
     if (theme.race) parts.push(...gravel(T, theme.gravel, keep), kerbMesh(T, keep));
-    group.add(...parts); const w = walls(T, theme, group, over);
+    group.add(...parts); const w = (theme.tyres ? tyreWalls : walls)(T, theme, group, over);
     if (over) for (const m of parts.concat(w)) { m.material.transparent = true; fade.push(m.material); }
   }
   startGate(T, group); objectMeshes(T, group); if (theme === THEMES.circuit) mowGrass(ground); scatter(T, theme, S.rng(T.def.seed * 13 + 1), group);
@@ -1247,10 +1318,11 @@ function openGarage() { gSel = save.sel; vis(['home'], false); vis(['garage'], t
 $('toGarage').onclick = openGarage; $('carTag').onclick = openGarage; $('gBack').onclick = goHome;
 
 // ---------- Inicio ----------
+const svgW = T => Math.min(17, T.w * 1.3);
 function bridgeSvg(T, ox, oz, road) {
   const runs = []; let run = null;
   for (let i = 0; i < T.N; i++) { if (T.over[i]) { if (!run) runs.push(run = []); run.push((T.x[i] - ox).toFixed(1) + ',' + (T.z[i] - oz).toFixed(1)); } else run = null; }
-  return runs.map(r => '<polyline points="' + r.join(' ') + '" fill="none" stroke="#fff" stroke-width="' + T.w * 2 + '"/><polyline points="' + r.join(' ') + '" fill="none" stroke="' + road + '" stroke-width="' + T.w * 1.3 + '"/>').join('');
+  return runs.map(r => '<polyline points="' + r.join(' ') + '" fill="none" stroke="#fff" stroke-width="' + svgW(T) * 1.5 + '"/><polyline points="' + r.join(' ') + '" fill="none" stroke="' + road + '" stroke-width="' + svgW(T) + '"/>').join('');
 }
 function trackSvg(def) {
   const T = S.buildTrack(def); let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -1258,7 +1330,7 @@ function trackSvg(def) {
   const pad = 14, w = maxX - minX + pad * 2, h = maxZ - minZ + pad * 2, pts = [];
   for (let i = 0; i < T.N; i += 4) pts.push((T.x[i] - minX + pad).toFixed(1) + ',' + (T.z[i] - minZ + pad).toFixed(1));
   const th = THEMES[def.theme], hex = n => '#' + n.toString(16).padStart(6, '0');
-  return '<svg viewBox="0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0) + '" preserveAspectRatio="xMidYMid meet" style="background:' + hex(th.ground) + '"><polygon points="' + pts.join(' ') + '" fill="none" stroke="' + hex(th.road) + '" stroke-width="' + (T.w * 1.3) + '" stroke-linejoin="round"/>' + bridgeSvg(T, minX - pad, minZ - pad, hex(th.road)) + '<circle cx="' + (T.x[0] - minX + pad).toFixed(1) + '" cy="' + (T.z[0] - minZ + pad).toFixed(1) + '" r="9" fill="#ff6a1a"/></svg>';
+  return '<svg viewBox="0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0) + '" preserveAspectRatio="xMidYMid meet" style="background:' + hex(th.floor || th.ground) + '"><polygon points="' + pts.join(' ') + '" fill="none" stroke="' + hex(th.road) + '" stroke-width="' + svgW(T) + '" stroke-linejoin="round"/>' + bridgeSvg(T, minX - pad, minZ - pad, hex(th.road)) + '<circle cx="' + (T.x[0] - minX + pad).toFixed(1) + '" cy="' + (T.z[0] - minZ + pad).toFixed(1) + '" r="9" fill="#ff6a1a"/></svg>';
 }
 const svgCache = new Map(), svgOf = t => { if (!svgCache.has(t)) svgCache.set(t, trackSvg(t)); return svgCache.get(t); };
 function renderTracks() {
