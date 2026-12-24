@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Polvareda</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#20222c">
@@ -22,7 +22,7 @@ button:disabled{opacity:.45;cursor:default}
 h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spacing:.3px;margin:0}
 
 /* HUD */
-#hud{position:fixed;inset:0;pointer-events:none}
+#hud{position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);pointer-events:none}
 #nitro{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:5px;opacity:.7;pointer-events:none}
 #nitro i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--panel);font-weight:800;font-size:11px}
 .seg{width:clamp(30px,8vw,44px);height:10px;border-radius:99px;background:rgba(255,255,255,.35);border:1px solid rgba(0,0,0,.25);position:relative;overflow:hidden}
@@ -38,7 +38,7 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 #band small{display:block;font:700 15px Rubik;opacity:.8}
 
 /* Controles táctiles */
-#touch{position:fixed;inset:auto 0 0 0;height:46%;pointer-events:none}
+#touch{position:fixed;inset:auto env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);height:46%;pointer-events:none}
 .tb{position:absolute;bottom:16px;width:min(20vw,96px);height:min(20vw,96px);border-radius:18px;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);pointer-events:auto;display:grid;place-items:center;font-size:34px;font-weight:800;touch-action:none}
 .tb.on{background:rgba(255,255,255,.42)}
 #bl{left:14px}#br{right:14px}
@@ -48,7 +48,7 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 @media (hover:hover) and (pointer:fine){#touch{opacity:.55}}
 
 /* Barra superior de recursos */
-#bar{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;padding:10px 12px;align-items:center;flex-wrap:wrap;z-index:5}
+#bar{position:fixed;top:env(safe-area-inset-top,0px);left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);display:flex;gap:8px;padding:10px 12px;align-items:center;flex-wrap:wrap;z-index:5}
 .pill{display:flex;align-items:center;gap:6px;background:var(--panel);border-radius:999px;padding:5px 12px 5px 6px;font-weight:800;font-variant-numeric:tabular-nums}
 .pill small{font-weight:500;color:var(--muted);font-size:13px}
 .ico{width:26px;height:26px;flex:none}
@@ -56,7 +56,9 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 @media(max-width:460px){#bar{flex-wrap:nowrap}#keyTimer{display:none}}
 
 /* Pantallas */
-.screen{position:fixed;inset:0;overflow:auto;padding:64px 12px 16px}
+#fsBtn{width:36px;height:36px;border-radius:50%;background:var(--panel);display:grid;place-items:center;flex:none}
+@media(orientation:landscape) and (max-height:619px){#pauseBtn{top:12px}}
+.screen{position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);overflow:auto;padding:64px 12px 16px}
 #home{display:grid;grid-template-rows:1fr auto;gap:12px}
 #homeTop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 #logo{font-family:"Lilita One";font-size:clamp(40px,10vw,68px);line-height:1;color:var(--acc);text-shadow:0 4px 0 #b8400a}
@@ -91,7 +93,16 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 .slot.empty{color:var(--muted);font-weight:500;place-content:center;border:2px dashed #454a5e;background:transparent}
 .slot.ready{box-shadow:0 0 0 3px var(--acc2) inset}
 .slot svg{width:58px;height:46px}
+
 .slot .t{font-variant-numeric:tabular-nums}
+/* Móvil tumbado: todo más bajo, para que el botón de correr se vea sin deslizar */
+@media(orientation:landscape) and (max-height:430px){
+  #bar{padding:6px 12px}.screen{padding:48px 12px 8px}#home{gap:6px}#homeTop{flex-wrap:nowrap}#logo{font-size:32px;text-shadow:0 3px 0 #b8400a}#logo span{text-shadow:0 3px 0 #b37a00}
+  #carTag{padding:3px 12px}#carTag b{font-size:16px;line-height:1.2}#carTag small{font-size:12px}#carInspo{display:none}
+  #homeBottom{gap:7px}.tracks{grid-auto-columns:minmax(104px,1fr);gap:6px}.tr{padding:4px;gap:0;font-size:13px;line-height:1.25}.tr b{white-space:nowrap}.tr small{font-size:11px}.tr svg{width:54px;height:36px}.tr.new i{font-size:32px;line-height:36px;height:36px}
+  .actions .go,.actions .sec{padding:7px 16px}.actions .go{font-size:24px}.actions .sec{font-size:15px}
+  .slot{min-height:44px;padding:2px 6px;font-size:12px;grid-auto-flow:column;align-items:center;justify-content:center;gap:6px}.slot svg{width:36px;height:28px}
+}
 
 .modal{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(15,16,22,.7);z-index:10;overflow:auto}
 .card{width:min(560px,100%);background:var(--card);border-radius:22px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
@@ -198,6 +209,7 @@ td:last-child{text-align:right}
   <div class="sp"></div>
   <div class="pill" title="Monedas"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffb800"/><circle cx="12" cy="12" r="6" fill="#ffd34d"/><rect x="11" y="8" width="2" height="8" fill="#e08e00"/></svg><span id="coins">0</span></div>
   <div class="pill" title="Llaves"><svg class="ico" viewBox="0 0 24 24"><circle cx="8" cy="12" r="5" fill="none" stroke="#7fd6ff" stroke-width="3"/><path d="M12 11h9v3h-2v3h-3v-3h-4z" fill="#7fd6ff"/></svg><span id="keys">0</span><small id="keyTimer"></small></div>
+  <button id="fsBtn" class="hidden" aria-label="Pantalla completa"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4"/></svg></button>
 </div>
 
 <div id="home" class="screen hidden">
@@ -870,7 +882,7 @@ function karts(items, group) {
 }
 // La nave: suelo de hormigón, paredes, boxes con karts, podio, gradas y publicidad
 function kartScenery(T, r, group) {
-  const K = T.def.scale, P = (x, y) => [(x - 600) * K, (y - 450) * K], x0 = P(178, 0)[0] - 20, x1 = P(1040, 0)[0] + 20, z0 = P(0, 52)[1] - 20, z1 = P(0, 852)[1] + 18, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, W = x1 - x0, D = z1 - z0;
+  const K = T.def.scale, P = (x, y) => [(x - 600) * K, (y - 450) * K], x0 = P(205, 0)[0] - 18, x1 = P(955, 0)[0] + 18, z0 = P(0, 60)[1] - 18, z1 = P(0, 745)[1], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, W = x1 - x0, D = z1 - z0;
   const flat = (w, h, x, z, y, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; group.add(m); return m; };
   const block = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; group.add(m); return m; };
   // losas de hormigón con juntas
@@ -881,21 +893,21 @@ function kartScenery(T, r, group) {
   for (const [w, d, x, z] of [[W + 1, 0.8, cx, z0], [W + 1, 0.8, cx, z1], [0.8, D, x0, cz], [0.8, D, x1, cz]]) { block(w, H, d, x, H / 2, z, wall); block(w + 0.1, 0.7, d + 0.1, x, H - 0.9, z, band); }
   // rótulo pintado en el suelo de la isla central
   const t = document.createElement('canvas'); t.width = 512; t.height = 256; const g = t.getContext('2d'); g.fillStyle = '#23262c'; g.textAlign = 'center'; g.font = '900 104px Rubik, sans-serif'; g.fillText('KARTING', 256, 112); g.fillStyle = '#e2521a'; g.fillText('BURGOS', 256, 218);
-  const sign = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(t), transparent: true }); const [ix, iz] = P(603, 482); flat(25, 12.5, ix, iz, 0.03, sign);
+  const sign = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(t), transparent: true }); const [ix, iz] = P(600, 448); flat(11, 5.5, ix, iz, 0.03, sign);
   // boxes: karts en batería en la esquina que deja libre el trazado
-  const [bx, bz] = P(250, 800), paints = [0xe23b3b, 0x2f6fd0, 0xf5c518, 0x3aa35b, 0xff6a1a, 0xf4f4f4, 0x7a3fc0, 0x24a5b5], list = [], line = lambert(0xf5c518);
+  const [bx, bz] = P(245, 660), paints = [0xe23b3b, 0x2f6fd0, 0xf5c518, 0x3aa35b, 0xff6a1a, 0xf4f4f4, 0x7a3fc0, 0x24a5b5], list = [], line = lambert(0xf5c518);
   flat(38, 26, bx, bz, 0.02, lambert(0x6a6f76));
   for (let k = 0; k < 14; k++) { const x = bx - 15 + (k % 7) * 5, z = bz + (k < 7 ? -7 : 7); if (k !== 3 && k !== 9) list.push([x, z, (k < 7 ? -1 : 1) * 1.15, paints[k % 8]]); flat(0.18, 5, x - 2.5, z, 0.035, line); }
   karts(list, group);
   // podio
-  const [px, pz] = P(430, 850), pod = lambert(0xf3f3ef); for (const [dx, h] of [[0, 1.8], [-2.6, 1.3], [2.6, 0.9]]) block(2.5, h, 2.5, px + dx, h / 2, pz, pod);
+  const [px, pz] = P(470, 695), pod = lambert(0xf3f3ef); for (const [dx, h] of [[0, 1.8], [-2.6, 1.3], [2.6, 0.9]]) block(2.5, h, 2.5, px + dx, h / 2, pz, pod);
   // gradas y publicidad pegadas a las paredes
-  const stands = []; for (const x of [300, 520, 800, 960]) stands.push([P(x, 0)[0], z0 + 7, 15, 0]); for (const y of [420, 620]) stands.push([x1 - 7, P(0, y)[1], 15, -Math.PI / 2]);
+  const stands = []; for (const x of [320, 480, 640, 800]) stands.push([P(x, 0)[0], z0 + 7, 15, 0]); for (const y of [290, 460]) stands.push([x1 - 7, P(0, y)[1], 15, -Math.PI / 2]);
   if (window.SceneryModels) { place(group, 'stand', stands); crowd(stands, r, group); }
   const ads = [hoarding('POLVAREDA', '#ff6a1a', '#fff'), hoarding('KARTING BURGOS', '#17408b', '#fff'), hoarding('DERRAPE', '#f5c518', '#111')], back = lambert(0x6d727b, true), ag = new THREE.BoxGeometry(11, 1.8, 0.25);
   const ad = (x, z, a, n) => { const m = new THREE.Mesh(ag, [back, back, back, back, ads[n % 3], back]); m.position.set(x, 1.2, z); m.rotation.order = 'YXZ'; m.rotation.set(-0.3, a, 0); m.castShadow = true; group.add(m); };
-  for (let k = 0, x = 190; x < 1040; x += 75, k++) if (!stands.some(s => s[3] === 0 && Math.abs(s[0] - P(x, 0)[0]) < 14)) ad(P(x, 0)[0], z0 + 1.4, 0, k);
-  for (let k = 0, y = 130; y < 700; y += 80, k++) ad(x0 + 1.4, P(0, y)[1], Math.PI / 2, k);
+  for (let k = 0, x = 200; x < 960; x += 75, k++) if (!stands.some(s => s[3] === 0 && Math.abs(s[0] - P(x, 0)[0]) < 14)) ad(P(x, 0)[0], z0 + 1.4, 0, k);
+  for (let k = 0, y = 110; y < 560; y += 80, k++) ad(x0 + 1.4, P(0, y)[1], Math.PI / 2, k);
   // parrilla
   const paint = new THREE.MeshLambertMaterial({ color: 0xf2f2f2 });
   for (const [b, s] of [[6, -1], [6, 1], [13, -1], [13, 1]]) {
@@ -1376,7 +1388,13 @@ const editor = window.PolvEditor({
 function openEditor(m) { vis(['home', 'bar'], false); editor.open(m); }
 $('editMine').onclick = () => openEditor(mine[save.track - BUILTIN]);
 $('tracks').addEventListener('click', e => { const b = e.target.closest('.tr'); if (!b) return; if ('new' in b.dataset) { openEditor(null); return; } save.track = +b.dataset.i; persist(); renderTracks(); });
-$('play').onclick = () => { testDef = null; startRace(); };
+// Pantalla completa: fuera barras del navegador o de la aplicación, donde el teléfono lo permita
+const standalone = () => ['fullscreen', 'standalone'].some(m => matchMedia('(display-mode: ' + m + ')').matches);
+const canFull = () => !!document.fullscreenEnabled && (!standalone() || !!document.fullscreenElement);
+function goFull() { if (!canFull() || document.fullscreenElement) return; try { const p = document.documentElement.requestFullscreen({ navigationUI: 'hide' }); if (p) p.catch(() => $('fsBtn').classList.add('hidden')); } catch (e) { $('fsBtn').classList.add('hidden'); } }
+$('fsBtn').classList.toggle('hidden', !canFull());
+$('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else goFull(); };
+$('play').onclick = () => { if (matchMedia('(pointer: coarse)').matches) goFull(); testDef = null; startRace(); };
 
 function refreshBar() {
   tickFreeKeys();

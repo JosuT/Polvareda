@@ -79,14 +79,12 @@
       water: [[-3500, -1460], [160, 480], [740, 782], [862, 782], [826, 436], [1300, 400], [2045, 366], [6000, 250]].map(PORT),
     },
     {
-      // Karting indoor de Burgos, calcado del plano que mandó Josu: pts es el eje de cada calle.
+      // Karting indoor de Burgos, según el plano que mandó Josu: pts es el eje de cada calle,
+      // con las rectas acortadas para que las curvas queden más seguidas (así lo pidió).
       // deck: tablero de un puente largo, que pasa por encima de dos calles (de qué punto a qué punto).
-      id: 'karting-v2', name: 'Karting Burgos', theme: 'kart', w: 13, shoulder: 2.2, scale: 0.19, seed: 63, laps: 3, kerbs: true, slick: true,
-      pts: [[370, 622], [430, 680], [500, 730], [580, 772], [680, 795], [780, 800], [865, 780], [920, 730], [938, 650], [938, 540], [928, 430], [890, 362], [835, 345], [787, 380], [768, 450], [762, 520], [735, 590], [680, 632], [610, 635],
-        [540, 603], [475, 555], [430, 510], [424, 458], [450, 418], [515, 388], [595, 360], [652, 312], [677, 245], [685, 180], [700, 130], [745, 104], [820, 99], [900, 99], [960, 110], [988, 150], [973, 192], [925, 203], [850, 203], [735, 203],
-        [640, 203], [530, 203], [440, 203], [370, 206], [320, 232], [306, 285], [310, 340], [345, 371], [398, 348], [455, 304], [520, 276], [566, 244], [582, 200], [580, 150], [555, 119], [500, 108], [400, 108], [310, 110], [250, 132], [222, 185],
-        [218, 260], [220, 340], [238, 420], [275, 490], [320, 560]].map(KART),
-      deck: [38, 40],
+      id: 'karting-v3', name: 'Karting Burgos', theme: 'kart', w: 13, shoulder: 2.2, scale: 0.19, seed: 63, laps: 4, kerbs: true, slick: true,
+      pts: [[470, 590], [530, 604], [610, 614], [690, 608], [755, 585], [800, 543], [822, 485], [829, 420], [828, 362], [816, 322], [784, 302], [754, 316], [735, 354], [727, 402], [710, 455], [665, 497], [612, 518], [555, 517], [498, 503], [455, 475], [442, 440], [462, 408], [510, 392], [570, 374], [622, 342], [660, 296], [682, 240], [686, 180], [704, 130], [745, 106], [800, 102], [860, 107], [903, 135], [908, 175], [872, 200], [820, 203], [735, 203], [640, 203], [530, 203], [435, 203], [385, 208], [350, 235], [340, 278], [347, 315], [374, 338], [415, 330], [470, 302], [530, 284], [572, 248], [586, 198], [580, 148], [550, 118], [500, 108], [420, 108], [340, 112], [285, 135], [251, 185], [246, 250], [252, 325], [278, 390], [318, 445], [360, 500], [410, 553]].map(KART),
+      deck: [36, 38],
     },
   ];
 
@@ -191,7 +189,7 @@
     const H = 5, FLAT = 14, RAMP = 28, ease = t => t * t * (3 - 2 * t);
     const set = (i, v) => { const j = ((i % N) + N) % N; if (v > y[j]) y[j] = v; };
     for (const k of def.bridges || []) for (let d = -FLAT - RAMP; d <= FLAT + RAMP; d++) set(at[k] + d, H * ease(Math.min(1, (FLAT + RAMP - Math.abs(d)) / RAMP)));
-    if (def.deck) for (let a = at[def.deck[0]], b = at[def.deck[1]], i = a - 22; i <= b + 22; i++) set(i, 4 * ease(Math.min(1, (i < a ? i - a + 22 : i > b ? b + 22 - i : 22) / 22)));
+    if (def.deck) for (let a = at[def.deck[0]], b = at[def.deck[1]], i = a - 18; i <= b + 18; i++) set(i, 4 * ease(Math.min(1, (i < a ? i - a + 18 : i > b ? b + 18 - i : 18) / 18)));
     const m = i => ((i % N) + N) % N;
     T.landAt = new Int32Array(N); T.piles = []; // landAt[i]: dónde se aterriza si en i se va volando
     T.stack = new Uint8Array(N); // 1 rampa de chapa, 2 techo de contenedores
