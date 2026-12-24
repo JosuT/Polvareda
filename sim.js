@@ -79,17 +79,14 @@
       water: [[-3500, -1460], [160, 480], [740, 782], [862, 782], [826, 436], [1300, 400], [2045, 366], [6000, 250]].map(PORT),
     },
     {
-      // Karting indoor de Burgos, calcado del plano que mandó Josu. pts: eje de cada calle; rails: las barreras del plano,
-      // que dan a cada tramo su anchura real (ver railLimits). El puente pasa por encima de dos calles.
-      id: 'karting', name: 'Karting Burgos', theme: 'kart', w: 20, shoulder: 1.5, scale: 0.27, seed: 63, laps: 2, clean: true, slick: true,
+      // Karting indoor de Burgos, calcado del plano que mandó Josu: pts es el eje de cada calle.
+      // deck: tablero de un puente largo, que pasa por encima de dos calles (de qué punto a qué punto).
+      id: 'karting-v2', name: 'Karting Burgos', theme: 'kart', w: 13, shoulder: 2.2, scale: 0.19, seed: 63, laps: 3, kerbs: true, slick: true,
       pts: [[370, 622], [430, 680], [500, 730], [580, 772], [680, 795], [780, 800], [865, 780], [920, 730], [938, 650], [938, 540], [928, 430], [890, 362], [835, 345], [787, 380], [768, 450], [762, 520], [735, 590], [680, 632], [610, 635],
-        [540, 603], [475, 555], [430, 505], [420, 450], [444, 408], [510, 376], [590, 350], [645, 305], [677, 245], [685, 180], [700, 130], [745, 104], [820, 99], [900, 99], [960, 110], [988, 150], [973, 192], [925, 203], [850, 203], [735, 203],
-        [640, 203], [530, 203], [440, 203], [370, 206], [320, 232], [306, 285], [310, 340], [345, 374], [400, 354], [460, 312], [525, 285], [567, 250], [582, 200], [580, 150], [555, 119], [500, 108], [400, 108], [310, 110], [250, 132], [222, 185],
+        [540, 603], [475, 555], [430, 510], [424, 458], [450, 418], [515, 388], [595, 360], [652, 312], [677, 245], [685, 180], [700, 130], [745, 104], [820, 99], [900, 99], [960, 110], [988, 150], [973, 192], [925, 203], [850, 203], [735, 203],
+        [640, 203], [530, 203], [440, 203], [370, 206], [320, 232], [306, 285], [310, 340], [345, 371], [398, 348], [455, 304], [520, 276], [566, 244], [582, 200], [580, 150], [555, 119], [500, 108], [400, 108], [310, 110], [250, 132], [222, 185],
         [218, 260], [220, 340], [238, 420], [275, 490], [320, 560]].map(KART),
-      bridges: [38, 40],
-      rails: [[[632, 250], [632, 90], [600, 62], [240, 62], [195, 80], [178, 120], [178, 400], [240, 530], [370, 660], [520, 780], [640, 830], [760, 850], [930, 850], [985, 825], [1012, 770], [1012, 370], [985, 310], [920, 268], [850, 262], [780, 272], [720, 320], [682, 385], [688, 500], [672, 545], [630, 570], [580, 552], [520, 500], [490, 460], [497, 435], [600, 405], [670, 350], [715, 300], [738, 250], [960, 243], [1010, 225], [1040, 165], [1030, 110], [980, 60], [930, 50], [690, 52], [650, 75], [638, 155], [638, 250]],
-        [[530, 250], [530, 155], [290, 158], [270, 180], [268, 370], [290, 420], [350, 435], [385, 400], [440, 350], [520, 325], [600, 300], [630, 250]], [[290, 420], [370, 530]], [[385, 400], [362, 470], [372, 530], [480, 620], [600, 690], [740, 735], [830, 710], [858, 650], [855, 540], [848, 440], [836, 445], [855, 540]],
-        [[345, 340], [345, 250], [530, 250]], [[735, 250], [735, 150], [940, 150]]].map(l => l.map(KART)),
+      deck: [38, 40],
     },
   ];
 
@@ -137,26 +134,9 @@
     // circuitos del creador: el barro y los saltos se guardan como posiciones [x, z, largo]
     for (const [x, z, len] of def.mudAt || []) { const c = nearest(T, x, z, -1).i, h = Math.round(len / 2); for (let d = -h; d <= h; d++) T.mud[(c + d + 2 * N) % N] = 1; }
     T.water = (def.water || []).map(([x, z]) => [x * def.scale, z * def.scale]);
-    heights(T, at); if (def.rails) railLimits(T);
+    heights(T, at);
     T.objects = placeObjects(T).filter(o => clearSpot(T, o.x, o.z)).concat(fixedBlocks(T));
     return T;
-  }
-
-  // Calles de anchura variable: el límite a cada lado es la primera barrera del plano que se encuentra hacia ese lado
-  const RAIL = 0.65; // medio grosor de la barrera de neumáticos
-  function railLimits(T) {
-    const N = T.N, k = T.def.scale, seg = []; for (const l of T.def.rails) for (let i = 1; i < l.length; i++) seg.push([l[i - 1][0] * k, l[i - 1][1] * k, (l[i][0] - l[i - 1][0]) * k, (l[i][1] - l[i - 1][1]) * k]);
-    for (const [L, s] of [[T.limP, 1], [T.limM, -1]]) {
-      const raw = L.slice(), full = T.wall - CFG.carR;
-      for (let i = 0; i < N; i++) {
-        if (T.y[i] > 0.1) { raw[i] = full; continue; } // el puente y sus rampas, siempre igual de anchos
-        const dx = T.nx[i] * s, dz = T.nz[i] * s; let d = 1e9;
-        for (const [x, z, ex, ez] of seg) { const den = dx * ez - dz * ex; if (Math.abs(den) < 1e-6) continue; const t = ((x - T.x[i]) * ez - (z - T.z[i]) * ex) / den, u = ((x - T.x[i]) * dz - (z - T.z[i]) * dx) / den; if (t > 2 && u >= 0 && u <= 1) d = Math.min(d, t); }
-        const inner = T.curv[i] * s > 0 ? 0.9 / Math.abs(T.curv[i]) : 1e9;
-        raw[i] = Math.min(inner, d > 60 ? full : Math.max(6, Math.min(17.5, d - CFG.carR - RAIL)));
-      }
-      for (let i = 0; i < N; i++) { let v = 1e9; for (let d = -24; d <= 24; d++) v = Math.min(v, raw[(i + d + N) % N] + 0.3 * Math.abs(d)); L[i] = v; } // sin escalones
-    }
   }
 
   // Pianos en el interior de las curvas (solo circuitos de asfalto): 1 a la izquierda, -1 a la derecha, 0 sin piano
@@ -211,6 +191,7 @@
     const H = 5, FLAT = 14, RAMP = 28, ease = t => t * t * (3 - 2 * t);
     const set = (i, v) => { const j = ((i % N) + N) % N; if (v > y[j]) y[j] = v; };
     for (const k of def.bridges || []) for (let d = -FLAT - RAMP; d <= FLAT + RAMP; d++) set(at[k] + d, H * ease(Math.min(1, (FLAT + RAMP - Math.abs(d)) / RAMP)));
+    if (def.deck) for (let a = at[def.deck[0]], b = at[def.deck[1]], i = a - 22; i <= b + 22; i++) set(i, 4 * ease(Math.min(1, (i < a ? i - a + 22 : i > b ? b + 22 - i : 22) / 22)));
     const m = i => ((i % N) + N) % N;
     T.landAt = new Int32Array(N); T.piles = []; // landAt[i]: dónde se aterriza si en i se va volando
     T.stack = new Uint8Array(N); // 1 rampa de chapa, 2 techo de contenedores
@@ -234,7 +215,8 @@
     if (def.jumpAt || def.autoBridges) {
       const jumps = (def.jumpAt || []).map(([x, z]) => nearest(T, x, z, -1).i);
       T.crossings = def.autoBridges ? crossings(T) : [];
-      for (const k of pickBridges(T, T.crossings, jumps)) for (let d = -FLAT - RAMP; d <= FLAT + RAMP; d++) set(k + d, H * ease(Math.min(1, (FLAT + RAMP - Math.abs(d)) / RAMP)));
+      const ups = pickBridges(T, T.crossings, jumps); for (const a of ups) for (const b of ups) if (b > a && b - a < 60) for (let i = a; i <= b; i++) set(i, H);
+      for (const k of ups) for (let d = -FLAT - RAMP; d <= FLAT + RAMP; d++) set(k + d, H * ease(Math.min(1, (FLAT + RAMP - Math.abs(d)) / RAMP)));
       for (const c of jumps) if (def.theme === 'port') pile(c - 11, c + 12); else ramp(c - 13, c + 13);
     }
     const R = T.wall + T.half - 1;
@@ -304,7 +286,7 @@
       for (let k = -12; k <= 12; k++) if (Math.abs(T.curv[(i + k + T.N) % T.N]) > Math.abs(c)) { isMax = false; break; }
       if (!isMax) continue;
       const side = c > 0 ? 1 : -1; // curva a la izquierda → interior a la izquierda (normal +)
-      const lat = side * (T.half + 1.4);
+      const lat = side * (T.wall - 1.5); // pegada al muro: por detrás no cabe un coche
       objs.push({ type: 'tyres', x: T.x[i] + T.nx[i] * lat, z: T.z[i] + T.nz[i] * lat, r: 1.3, fixed: true });
     }
     // Barriles en grupos en tramos rectos (lejos de la salida)
@@ -418,6 +400,9 @@
       c.x -= nx * over; c.z -= nz * over;
       const vn = c.vx * nx + c.vz * nz;
       if (vn > 0) { c.vx -= nx * vn * 1.35; c.vz -= nz * vn * 1.35; c.vx *= 0.97; c.vz *= 0.97; if (vn > 4) race.events.push({ t: 'wall', c, v: vn }); }
+      // resbala hacia atrás pegado al muro con el morro hacia el otro lado: el motor tira hacia donde mira el coche
+      const ht = Math.cos(c.h) * T.tx[n.i] + Math.sin(c.h) * T.tz[n.i], vt = c.vx * T.tx[n.i] + c.vz * T.tz[n.i];
+      if (ht * vt < 0 && Math.abs(ht) > 0.3 && Math.abs(vt) < 9) { const k = Math.sign(ht) * 3 - vt; c.vx += T.tx[n.i] * k; c.vz += T.tz[n.i] * k; }
       // casi parado contra el muro (o en el pico de una horquilla): sale empujado hacia delante
       if (Math.hypot(c.vx, c.vz) < 4 && race.state === 'race') { c.vx += T.tx[n.i] * 3 - nx; c.vz += T.tz[n.i] * 3 - nz; c.h += angDiff(Math.atan2(T.tz[n.i], T.tx[n.i]), c.h) * 0.1; }
     }
@@ -459,6 +444,9 @@
             c.x -= dx * (m - d); c.z -= dz * (m - d);
             const vn = c.vx * dx + c.vz * dz;
             if (vn > 0) { c.vx -= dx * vn * 1.4; c.vz -= dz * vn * 1.4; c.vx *= 0.88; c.vz *= 0.88; race.events.push({ t: 'tyres', x: o.x, z: o.z, v: vn }); }
+            // de frente contra la pila: resbala hacia el centro de la pista para no quedarse clavado
+            const T = race.T, k = c.idx, s = Math.sign((o.x - T.x[k]) * T.nx[k] + (o.z - T.z[k]) * T.nz[k]), vl = -(c.vx * T.nx[k] + c.vz * T.nz[k]) * s;
+            if (Math.hypot(c.vx, c.vz) < 8 && vl < 5) { c.vx -= T.nx[k] * s * (5 - vl); c.vz -= T.nz[k] * s * (5 - vl); }
           } else {
             o.x += dx * (m - d); o.z += dz * (m - d);
             const sp = Math.hypot(c.vx, c.vz);
