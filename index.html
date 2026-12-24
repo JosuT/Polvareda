@@ -1076,7 +1076,7 @@ function handleEvents() {
 function updateCountdown() {
   if (race.state !== 'countdown') return;
   const n = Math.ceil(race.countdown - 0.2), s = n >= 3 ? '3' : n === 2 ? '2' : '1';
-  if (s !== lastCount) { lastCount = s; showBand(s + (s === '3' ? '<small>' + race.T.def.name + '</small>' : ''), 99); }
+  if (s !== lastCount) { lastCount = s; showBand(s + (s === '3' ? '<small>' + esc(race.T.def.name) + '</small>' : ''), 99); }
 }
 const segs = [...document.querySelectorAll('.seg')];
 function updateHud() {
