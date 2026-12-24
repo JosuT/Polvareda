@@ -1,5 +1,5 @@
 // Guarda el juego en el teléfono para que abra rápido y funcione sin conexión (el online sí necesita internet).
-const CACHE = 'polvareda-202612241045';
+const CACHE = 'polvareda-202612241055';
 const FILES = ['./', 'index.html', 'sim.js', 'cars.js', 'models.js', 'scenery.js', 'editor.js', 'netroom.js', 'peerjs.min.js', 'three.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
