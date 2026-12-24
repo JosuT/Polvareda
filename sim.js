@@ -120,6 +120,8 @@
     T.limP = new Float32Array(N).fill(T.wall - CFG.carR); T.limM = new Float32Array(N).fill(T.wall - CFG.carR);
     for (let i = 0; i < N; i++) { const l = 0.9 / Math.abs(curv[i]), L = curv[i] > 0 ? T.limP : T.limM; if (l < T.wall - CFG.carR) for (let d = -24; d <= 24; d++) { const j = (i + d + N) % N; L[j] = Math.min(L[j], l + 0.2 * Math.abs(d)); } }
     T.mud = new Uint8Array(N); if (def.mud) for (let i = at[def.mud.from]; i <= at[def.mud.to]; i++) T.mud[i] = 1;
+    // circuitos del creador: el barro y los saltos se guardan como posiciones [x, z, largo]
+    for (const [x, z, len] of def.mudAt || []) { const c = nearest(T, x, z, -1).i, h = Math.round(len / 2); for (let d = -h; d <= h; d++) T.mud[(c + d + 2 * N) % N] = 1; }
     T.water = (def.water || []).map(([x, z]) => [x * def.scale, z * def.scale]);
     heights(T, at);
     T.objects = placeObjects(T).filter(o => clearSpot(T, o.x, o.z)).concat(fixedBlocks(T));
@@ -138,11 +140,13 @@
   // Contenedores fijos junto a la pista o metidos en ella. lo/hi: por dónde puede pasar la IA (posición lateral)
   function fixedBlocks(T) {
     T.lo = new Float32Array(T.N).fill(-T.half); T.hi = new Float32Array(T.N).fill(T.half);
-    return (T.def.blocks || []).map(([bx, bz, rot]) => {
-      const o = { type: 'block', x: bx * T.def.scale, z: bz * T.def.scale, rot, l: 8, w: 5, r: 0, fixed: true }, n = nearest(T, o.x, o.z, -1);
-      for (let d = -12; d <= 9; d++) { const j = (n.i + d + T.N) % T.N; if (n.lat > 0) T.hi[j] = Math.min(T.hi[j], n.lat - 4.6); else T.lo[j] = Math.max(T.lo[j], n.lat + 4.6); }
+    return (T.def.blocks || []).map(([bx, bz, rot, l = 8, w = 5]) => {
+      const o = { type: 'block', x: bx * T.def.scale, z: bz * T.def.scale, rot, l, w, r: 0, fixed: true }, n = nearest(T, o.x, o.z, -1);
+      const a = rot - Math.atan2(T.tz[n.i], T.tx[n.i]), ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a)), along = Math.round(ca * l / 2 + sa * w / 2), across = sa * l / 2 + ca * w / 2;
+      o.seal = T.wall - CFG.carR - (Math.abs(n.lat) + across + CFG.carR) < 0.6; // entre él y el muro no cabe un coche
+      for (let d = -along - 8; d <= along + 5; d++) { const j = (n.i + d + 2 * T.N) % T.N; if (n.lat > 0) T.hi[j] = Math.min(T.hi[j], n.lat - across - 2.1); else T.lo[j] = Math.max(T.lo[j], n.lat + across + 2.1); }
       return o;
-    });
+    }).concat((T.def.barrels || []).map(([x, z]) => ({ type: 'barrel', x, z, r: 0.6, vx: 0, vz: 0, spin: 0, tilt: 0, fixed: false })));
   }
   // Choque de un coche (círculo) con un contenedor (caja girada)
   function hitBlock(race, c, o) {
@@ -150,7 +154,7 @@
     const u = dx * ca + dz * sa, hl = o.l / 2, hw = o.w / 2, T = race.T, k = c.idx;
     // entre el contenedor y el muro no cabe un coche: por fuera se trata como si la caja llegase hasta el muro
     const side = Math.sign((o.x - T.x[k]) * T.nx[k] + (o.z - T.z[k]) * T.nz[k]), out = Math.sign(-T.nx[k] * sa + T.nz[k] * ca) * side;
-    let v = -dx * sa + dz * ca; if (v * out > 0 && Math.abs(v) < hw + 4) v = 0;
+    let v = -dx * sa + dz * ca; if (o.seal && v * out > 0 && Math.abs(v) < hw + 4) v = 0;
     let eu = u - Math.max(-hl, Math.min(hl, u)), ev = v - Math.max(-hw, Math.min(hw, v)), d = Math.hypot(eu, ev), push;
     if (d > R) return;
     if (d < 1e-4) { // el centro ha entrado en la caja: sale por la cara más cercana
@@ -176,24 +180,60 @@
     const H = 5, FLAT = 14, RAMP = 28, ease = t => t * t * (3 - 2 * t);
     const set = (i, v) => { const j = ((i % N) + N) % N; if (v > y[j]) y[j] = v; };
     for (const k of def.bridges || []) for (let d = -FLAT - RAMP; d <= FLAT + RAMP; d++) set(at[k] + d, H * ease(Math.min(1, (FLAT + RAMP - Math.abs(d)) / RAMP)));
-    if (def.jump) {
-      const a = at[def.jump.from], cross = at[def.jump.land], b = at[def.jump.to], LIP = 3.5, END = def.jump.land ? H : 0;
-      for (let d = -18; d <= 0; d++) set(a + d, LIP * (d + 18) / 18);
-      for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); set(i, LIP + (END - LIP) * t + 16 * t * (1 - t)); air[i] = 1; }
-      // con land se aterriza sobre un puente, que pasa por encima del tramo siguiente y luego baja
-      if (def.jump.land) for (let i = b; i <= cross + FLAT + RAMP; i++) set(i, H * ease(Math.min(1, (cross + FLAT + RAMP - i) / RAMP)));
-      T.takeoff = a; T.landing = b;
-    }
+    const m = i => ((i % N) + N) % N;
+    T.landAt = new Int32Array(N); T.piles = []; // landAt[i]: dónde se aterriza si en i se va volando
     T.stack = new Uint8Array(N); // 1 rampa de chapa, 2 techo de contenedores
-    if (def.stack) {
-      const a = at[def.stack.from], b = at[def.stack.to], C = 2.6, put = (i, v, k) => { y[i] = v; T.stack[i] = k; };
+    // salto desde una rampa; con cross se aterriza sobre un puente que cruza ese punto, si no, a ras de suelo
+    const ramp = (a, b, cross) => {
+      const LIP = 3.5, END = cross === undefined ? 0 : H;
+      for (let d = -18; d <= 0; d++) set(a + d, LIP * (d + 18) / 18);
+      for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); set(i, LIP + (END - LIP) * t + 16 * t * (1 - t)); air[m(i)] = 1; T.landAt[m(i)] = m(b); }
+      if (cross !== undefined) for (let i = b; i <= cross + FLAT + RAMP; i++) set(i, H * ease(Math.min(1, (cross + FLAT + RAMP - i) / RAMP)));
+    };
+    // salto desde un montón de contenedores
+    const pile = (a, b) => {
+      const C = 2.6, put = (i, v, k) => { y[m(i)] = v; T.stack[m(i)] = k; };
       for (let d = -27; d <= 0; d++) put(a + d, d < -18 ? C * (d + 27) / 9 : d < -13 ? C : d < -5 ? C + C * (d + 13) / 8 : 2 * C, d < -18 || (d >= -13 && d < -5) ? 1 : 2);
-      for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); y[i] = 2 * C - C * t + 9 * t * (1 - t); air[i] = 1; }
+      for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); y[m(i)] = 2 * C - C * t + 9 * t * (1 - t); air[m(i)] = 1; T.landAt[m(i)] = m(b); }
       for (let d = 0; d <= 14; d++) put(b + d, d < 6 ? C : C * (14 - d) / 8, d < 6 ? 2 : 1);
-      T.takeoff = a; T.landing = b;
+      T.piles.push([a, b]);
+    };
+    if (def.jump) ramp(at[def.jump.from], at[def.jump.to], def.jump.land && at[def.jump.land]);
+    if (def.stack) pile(at[def.stack.from], at[def.stack.to]);
+    if (def.jumpAt || def.autoBridges) {
+      const jumps = (def.jumpAt || []).map(([x, z]) => nearest(T, x, z, -1).i);
+      T.crossings = def.autoBridges ? crossings(T) : [];
+      for (const k of pickBridges(T, T.crossings, jumps)) for (let d = -FLAT - RAMP; d <= FLAT + RAMP; d++) set(k + d, H * ease(Math.min(1, (FLAT + RAMP - Math.abs(d)) / RAMP)));
+      for (const c of jumps) if (def.theme === 'port') pile(c - 11, c + 12); else ramp(c - 13, c + 13);
     }
     const R = T.wall + T.half - 1;
     for (let i = 0; i < N; i++) if (y[i] > 2.5 && !air[i] && !T.stack[i] && otherRoad(T, T.x[i], T.z[i], i, R, y[i])) over[i] = 1;
+  }
+  // Dónde se cruza la pista consigo misma: pares de muestras
+  function crossings(T) {
+    const N = T.N, st = 2, out = [];
+    for (let i = 0; i < N; i += st) for (let j = i + 40; j < N; j += st) {
+      if (i + N - j < 40) break;
+      const ax = T.x[i], az = T.z[i], cx = T.x[j], cz = T.z[j]; if (Math.abs(ax - cx) > 5 || Math.abs(az - cz) > 5) continue;
+      const i2 = (i + st) % N, j2 = (j + st) % N, rx = T.x[i2] - ax, rz = T.z[i2] - az, sx = T.x[j2] - cx, sz = T.z[j2] - cz, den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue;
+      const t = ((cx - ax) * sz - (cz - az) * sx) / den, u = ((cx - ax) * rz - (cz - az) * rx) / den;
+      if (t >= 0 && t < 1 && u >= 0 && u < 1) out.push([i, j]);
+    }
+    return out;
+  }
+  // Elige qué paso de cada cruce va por el puente, sin levantar la salida, los saltos ni el paso de abajo de otro cruce
+  function pickBridges(T, X, jumps) {
+    const N = T.N, gap = (a, b) => { const d = Math.abs(a - b) % N; return Math.min(d, N - d); }, need = [];
+    T.badCross = [];
+    for (const c of X) if (!jumps.some(j => gap(j, c[0]) < 9 || gap(j, c[1]) < 9)) need.push(c); // si se salta por encima no hace falta puente
+    const n = Math.min(need.length, 9); let best = [], cost = 1e9, bad = [];
+    for (let mask = 0; mask < 1 << n; mask++) {
+      let k = 0; const ups = [], b = [];
+      for (let q = 0; q < n; q++) ups.push(need[q][(mask >> q) & 1]);
+      for (let q = 0; q < n; q++) { const low = need[q][1 - ((mask >> q) & 1)]; if (ups.some(u => gap(u, low) < 38)) { k += 10; b.push(need[q]); } if (gap(ups[q], 0) < 58) k += 4; if (jumps.some(j => gap(j, ups[q]) < 74)) k += 6; }
+      if (k < cost) { cost = k; best = ups; bad = b; }
+    }
+    T.badCross = bad; return best;
   }
   // ¿Pasa por aquí otro tramo del circuito (lejos en el recorrido) y más abajo, o al mismo nivel?
   function otherRoad(T, x, z, i, radius, height, same) {
@@ -270,7 +310,7 @@
   // opts.params: parámetros de física por coche (índice 0 = jugador 1); opts.botSkill: [3 valores]
   function newRace(trackIndex, players, seed, opts) {
     opts = opts || {};
-    const T = buildTrack(TRACKS[trackIndex]);
+    const T = buildTrack(typeof trackIndex === 'object' ? trackIndex : TRACKS[trackIndex]);
     const r = rng(seed || 1);
     const cars = [];
     const humans = players || 1;
@@ -449,7 +489,7 @@
 
   // En el aire no se puede girar: el coche va hacia el punto de aterrizaje, con velocidad suficiente para llegar.
   function jumpStep(T, c, dt) {
-    const want = Math.atan2(T.z[T.landing] - c.z, T.x[T.landing] - c.x), k = Math.min(1, dt * 8);
+    const want = Math.atan2(T.z[T.landAt[c.idx]] - c.z, T.x[T.landAt[c.idx]] - c.x), k = Math.min(1, dt * 8);
     const sp = Math.max(16, Math.hypot(c.vx, c.vz));
     let va = Math.atan2(c.vz, c.vx); va += angDiff(want, va) * k; c.h += angDiff(want, c.h) * k;
     c.vx = Math.cos(va) * sp; c.vz = Math.sin(va) * sp; c.steer = 0;
