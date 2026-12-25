@@ -475,6 +475,7 @@
   // inputs: [{steer:-1|0|1, nitro:bool}] por jugador humano
   function step(race, dt, inputs) {
     race.events.length = 0;
+    race.clock = (race.clock || 0) + dt;
     if (race.state === 'countdown') {
       race.countdown -= dt;
       if (race.countdown <= 0) { race.state = 'race'; race.time = 0; race.events.push({ t: 'go' }); }
@@ -516,15 +517,43 @@
     c.slope = T.y[j] - T.y[i]; c.y = Math.max(0, T.y[i] + c.slope * Math.max(-1, Math.min(1, f)));
   }
 
-  // Coche de otro jugador (online): se mueve con su última velocidad conocida y se corrige suavemente hacia
-  // la posición recibida (c.net = {x, z, h, vx, vz, age}), sin física propia.
+  // ---------- Coches de otros teléfonos ----------
+  // Cada posición llega con la hora del teléfono que la manda. Se guardan las últimas y el coche se dibuja
+  // un instante por detrás, pasando por todas ellas: así los retrasos desiguales de la red no se ven como tirones.
+  // e = { t, x, z, h, vx, vz, idx, steer, fl }; now = hora local en segundos
+  function netPush(race, c, e, now) {
+    const b = c.buf || (c.buf = []), prev = b[b.length - 1];
+    if (prev && e.t <= prev.t && prev.t - e.t < 5) return; // llegó tarde: ya hay una más nueva
+    if (prev && Math.abs(e.t - prev.t) >= 5) { b.length = 0; c.lag = undefined; }
+    const lag = now - e.t;
+    c.heard = now;
+    if (c.lag === undefined) { c.lag = lag; c.jit = 0.03; c.gap = 0.05; c.play = undefined; }
+    else { c.gap += (Math.min(0.3, e.t - prev.t) - c.gap) * 0.1; c.lag = Math.min(c.lag + 0.0004, lag); c.jit = Math.max(lag - c.lag, c.jit * 0.985); }
+    const before = c.play === undefined || !b.length ? null : netAt(race, b, c.play);
+    b.push(e); if (b.length > 40) b.shift();
+    if (before) { const after = netAt(race, b, c.play); c.ex = (c.ex || 0) + before.x - after.x; c.ez = (c.ez || 0) + before.z - after.z; c.eh = (c.eh || 0) + angDiff(before.h, after.h); }
+  }
+  function netAt(race, b, t) {
+    const last = b[b.length - 1];
+    if (t >= last.t || b.length < 2) { const k = Math.max(0, Math.min(0.25, t - last.t)); return { x: last.x + last.vx * k, z: last.z + last.vz * k, h: last.h, vx: last.vx, vz: last.vz, idx: last.idx, steer: last.steer, fl: last.fl }; }
+    let i = b.length - 2; while (i > 0 && b[i].t > t) i--;
+    const p = b[i], q = b[i + 1], T = q.t - p.t, u = Math.max(0, (t - p.t) / T), u2 = u * u, u3 = u2 * u;
+    const N = race.T.N, w = (a, va, d, vd) => T > 0.6 ? a + (d - a) * u : (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * T * va + (3 * u2 - 2 * u3) * d + (u3 - u2) * T * vd;
+    let di = q.idx - p.idx; if (di > N / 2) di -= N; else if (di < -N / 2) di += N;
+    const near = u < 0.5 ? p : q;
+    return { x: w(p.x, p.vx, q.x, q.vx), z: w(p.z, p.vz, q.z, q.vz), h: p.h + angDiff(q.h, p.h) * u, vx: p.vx + (q.vx - p.vx) * u, vz: p.vz + (q.vz - p.vz) * u, idx: (Math.round(p.idx + di * u) + N) % N, steer: near.steer, fl: near.fl };
+  }
   function remoteStep(race, c, dt) {
-    c.x += c.vx * dt; c.z += c.vz * dt;
-    const n = c.net; if (!n) return;
-    n.age = Math.min(0.5, (n.age || 0) + dt);
-    const tx = n.x + n.vx * n.age, tz = n.z + n.vz * n.age, k = Math.min(1, dt * 8);
-    if (Math.hypot(tx - c.x, tz - c.z) > 8) { c.x = tx; c.z = tz; } else { c.x += (tx - c.x) * k; c.z += (tz - c.z) * k; }
-    c.vx += (n.vx - c.vx) * k; c.vz += (n.vz - c.vz) * k; c.h += angDiff(n.h, c.h) * k;
+    if (!c.buf || !c.buf.length) return;
+    if (race.clock - c.heard > 6) c.gone = true; // seis segundos sin noticias: se ha ido
+    const want = race.clock - c.lag - Math.max(0.04, Math.min(0.25, c.gap + c.jit));
+    if (c.play === undefined || Math.abs(want - c.play) > 0.6) c.play = want;
+    else c.play += dt * (1 + Math.max(-0.12, Math.min(0.12, (want - c.play) * 1.5))); // ajusta el reloj poco a poco
+    const s = netAt(race, c.buf, c.play), k = Math.exp(-dt * 7);
+    if (Math.hypot(c.ex || 0, c.ez || 0) > 10) c.ex = c.ez = c.eh = 0;
+    c.ex = (c.ex || 0) * k; c.ez = (c.ez || 0) * k; c.eh = (c.eh || 0) * k;
+    c.x = s.x + c.ex; c.z = s.z + c.ez; c.h = s.h + c.eh; c.vx = s.vx; c.vz = s.vz; c.idx = s.idx; c.steer = s.steer;
+    c.nitroT = s.fl & 1 ? 1 : 0; c.drifting = !!(s.fl & 2); c.off = !!(s.fl & 4);
     c.speed = Math.hypot(c.vx, c.vz);
   }
 
@@ -538,5 +567,5 @@
     }).sort((a, b) => a.time - b.time);
   }
 
-  G.Sim = { CFG, TRACKS, buildTrack, nearest, otherRoad, newRace, step, ranking, results, angDiff, rng };
+  G.Sim = { CFG, TRACKS, buildTrack, nearest, otherRoad, newRace, step, netPush, ranking, results, angDiff, rng };
 })(typeof window !== 'undefined' ? window : globalThis);

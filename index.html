@@ -1022,7 +1022,7 @@ function buildWorld(race, looks) {
   const fx = makeFx(group);
   const cars = race.cars.map((c, i) => { const m = window.Cars.buildCar(THREE, byId(looks[i].id), looks[i].color); group.add(m); return m; });
   scene.add(group);
-  world = { group, fx, cars, theme, fade, skidT: 0, shake: 0, cam: { x: race.cars[0].x, z: race.cars[0].z } };
+  world = { group, fx, cars, theme, fade, skidT: 0, shake: 0, cam: { x: race.cars[0].x, z: race.cars[0].z }, pieces: sceneryPieces(group, fx), cullAt: null };
 }
 
 // Escaparate: el coche elegido girando sobre una plataforma (inicio y garaje)
@@ -1073,6 +1073,7 @@ function initScene() {
   Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 200 }); sun.shadow.bias = -0.0008;
   scene.add(sun, sun.target);
   buildShow();
+  try { const q = parseInt(localStorage.getItem('polvareda.calidad'), 10); if (q > 0 && q < QUALITY.length) setQuality(q); } catch (e) {}
 }
 function resize() {
   if (!camera) return; // aún cargando
@@ -1088,7 +1089,7 @@ function bindHold(el, k) {
 }
 bindHold($('bl'), 'left'); bindHold($('br'), 'right'); bindHold($('nl'), 'nitro'); bindHold($('nr'), 'nitro');
 const KMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'nitro', ArrowUp: 'nitro', KeyW: 'nitro' };
-let race = null, paused = false, acc = 0, last = 0, bandTimer = 0, finishShown = 0, lastCount = '', raceOver = false, looks = [];
+let race = null, paused = false, last = 0, bandTimer = 0, finishShown = 0, lastCount = '', raceOver = false, looks = [];
 addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (race && !raceOver) togglePause(); return; }
   const k = KMAP[e.code]; if (!k || !race) return; e.preventDefault(); keys[k] = true; input[k] = true;
@@ -1122,13 +1123,22 @@ function startRace() {
   race.me = race.cars.find(c => !c.bot); net.racing = false;
   buildWorld(race, looks);
   vis(['home', 'garage', 'results', 'pause', 'bar', 'chestModal'], false); vis(['hud', 'touch'], true);
-  paused = false; finishShown = 0; lastCount = ''; raceOver = false; acc = 0;
+  paused = false; finishShown = 0; lastCount = ''; raceOver = false;
   showBand('3<small>' + esc(race.T.def.name) + '</small>', 99);
 }
 function togglePause(force) { paused = force !== undefined ? force : !paused; $('pause').classList.toggle('hidden', !paused); $('restart').classList.toggle('hidden', net.racing); }
 $('pauseBtn').onclick = () => togglePause(true);
 $('resume').onclick = () => togglePause(false);
 $('restart').onclick = () => net.racing ? null : startRace();
+// Botón Atrás en la app de Android: devuelve true si el juego lo ha usado
+window.polvaBack = () => {
+  const open = id => $(id) && !$(id).classList.contains('hidden');
+  if (race && !raceOver) { togglePause(!paused); return true; }
+  const ed = $('edBack'); if (ed && ed.offsetParent) { ed.click(); return true; }
+  if (open('garage')) { goHome(); return true; }
+  if (!race && open('online') && !net.room) { goHome(); return true; }
+  return !!(race || net.room);
+};
 $('quit').onclick = () => net.racing ? backToLobby() : goHome();
 $('again').onclick = () => net.racing ? backToLobby() : startRace();
 $('resOk').onclick = () => { if (net.racing) leaveRoom(); goHome(); };
@@ -1226,6 +1236,38 @@ function renderCars(dt) {
   for (const o of race.T.objects) if (!o.fixed) { o.mesh.position.set(o.x, 0.6, o.z); o.mesh.rotation.y = o.rot || 0; }
   updateFx(fx, dt);
 }
+// Decorado: cada conjunto (árboles, rocas, contenedores…) se dibuja de una vez, incluso lo que no se ve.
+// Aquí se queda solo con las piezas que caen cerca de la pantalla, y se repasa cada pocos metros.
+function sceneryPieces(group, fx) {
+  const out = [], m = new THREE.Matrix4(); group.updateMatrixWorld(true);
+  group.traverse(o => {
+    if (!o.isInstancedMesh || o === fx.smoke || o === fx.skid) return;
+    o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere, at = [];
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m); m.premultiply(o.matrixWorld);
+      const s = bs.clone().applyMatrix4(m); s.radius = s.radius * 1.5 + 5; at.push(s); // margen: sombra y avance del coche
+    }
+    out.push({ o, at, mat: o.instanceMatrix.array.slice(), col: o.instanceColor ? o.instanceColor.array.slice() : null });
+  });
+  return out;
+}
+const cullF = new THREE.Frustum(), cullM = new THREE.Matrix4();
+function cullScenery() {
+  const w = world, c = camera.position;
+  if (w.cullAt && w.cullAt.aspect === camera.aspect && Math.hypot(w.cullAt.x - c.x, w.cullAt.z - c.z) < 3) return;
+  w.cullAt = { x: c.x, z: c.z, aspect: camera.aspect };
+  camera.updateMatrixWorld(); cullF.setFromProjectionMatrix(cullM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const { o, at, mat, col } of w.pieces) {
+    const M = o.instanceMatrix.array, C = col && o.instanceColor.array; let n = 0;
+    for (let i = 0; i < at.length; i++) {
+      if (!cullF.intersectsSphere(at[i])) continue;
+      for (let k = 0; k < 16; k++) M[n * 16 + k] = mat[i * 16 + k];
+      if (C) for (let k = 0; k < 3; k++) C[n * 3 + k] = col[i * 3 + k];
+      n++;
+    }
+    o.count = n; o.visible = n > 0; o.instanceMatrix.needsUpdate = true; if (C) o.instanceColor.needsUpdate = true;
+  }
+}
 function updateCamera(dt) {
   const me = race.me, cam = world.cam;
   const tx = me.x + me.vx * 0.42, tz = me.z + me.vz * 0.42, k = Math.min(1, dt * 3.5);
@@ -1234,6 +1276,7 @@ function updateCamera(dt) {
   let sx = 0, sz = 0; if (world.shake > 0) { world.shake -= dt; sx = (Math.random() - 0.5) * world.shake * 3; sz = (Math.random() - 0.5) * world.shake * 3; }
   cam.y = (cam.y || 0) + (me.y - (cam.y || 0)) * k;
   camera.position.set(cam.x + sx, cam.y + Math.sin(tilt) * D, cam.z + Math.cos(tilt) * D + sz); camera.lookAt(cam.x + sx, cam.y, cam.z + sz);
+  cullScenery();
   // si vas por debajo de un puente, el puente se ve a través
   const T = race.T; let under = false;
   if (me.y < 2) for (let i = 0; i < T.N; i += 2) if (T.over[i] && (T.x[i] - me.x) ** 2 + (T.z[i] - me.z) ** 2 < 170) { under = true; break; }
@@ -1410,7 +1453,7 @@ $('editMine').onclick = () => openEditor(mine[save.track - BUILTIN]);
 $('tracks').addEventListener('click', e => { const b = e.target.closest('.tr'); if (!b) return; if ('new' in b.dataset) { openEditor(null); return; } save.track = +b.dataset.i; persist(); renderTracks(); });
 // Pantalla completa: fuera barras del navegador o de la aplicación, donde el teléfono lo permita
 const standalone = () => ['fullscreen', 'standalone'].some(m => matchMedia('(display-mode: ' + m + ')').matches);
-const canFull = () => !!document.fullscreenEnabled && (!standalone() || !!document.fullscreenElement);
+const canFull = () => !/PolvaredaApp/.test(navigator.userAgent) && !!document.fullscreenEnabled && (!standalone() || !!document.fullscreenElement);
 function goFull() { if (!canFull() || document.fullscreenElement) return; try { const p = document.documentElement.requestFullscreen({ navigationUI: 'hide' }); if (p) p.catch(() => $('fsBtn').classList.add('hidden')); } catch (e) { $('fsBtn').classList.add('hidden'); } }
 $('fsBtn').classList.toggle('hidden', !canFull());
 $('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else goFull(); };
@@ -1440,7 +1483,7 @@ setInterval(() => { if (!race) { refreshBar(); if (!$('home').classList.contains
 // su posición unas 15 veces por segundo; los demás coches se dibujan con lo que llega.
 // El anfitrión elige la pista y da la salida. Hasta 4 jugadores, sin bots.
 const esc = t => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-const net = { api: null, room: null, code: '', host: false, racing: false, startN: 0, order: [], sendT: 0, resT: 0, peersOff: null, granted: false };
+const net = { api: null, room: null, code: '', host: false, racing: false, startN: 0, order: [], sendT: 0, fullT: 0, resT: 0, peersOff: null, granted: false };
 const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function onStatus(t) { $('onStatus').textContent = t; }
 async function roomApi() {
@@ -1475,8 +1518,9 @@ async function enterRoom(code, asHost) {
     if (c === 'taken' && asHost) return enterRoom(newCode(), true);
     onStatus(c === 'not_found' ? 'No hay ninguna sala con el código ' + code + '. Revisa el código.' : 'No se pudo entrar en la sala. Inténtalo otra vez.'); return;
   }
-  net.code = code; net.host = asHost; net.racing = false; net.map = net.mapCode = null; if (asHost) shareMap();
-  await net.room.presence(Object.assign(myLook(), { host: asHost, since: Date.now(), rs: null, start: null })).catch(() => {});
+  net.code = code; net.host = asHost; net.racing = false; net.map = net.mapCode = null; net.hadHost = asHost; if (asHost) shareMap();
+  await net.room.presence(Object.assign(myLook(), { v: 2, host: asHost, since: Date.now(), rs: null, start: null })).catch(() => {});
+  if (net.room.onFast) net.room.onFast(onFast);
   net.peersOff = net.room.onPeers(onRoomPeers, e => {
     const msg = e && e.code === 'host_left' ? 'El anfitrión ha cerrado la sala.' : 'Se ha perdido la conexión con la sala.';
     if (e && e.code === 'upstream_error') { toast(msg); return; }
@@ -1510,7 +1554,8 @@ function onRoomPeers(ch) {
   if (!net.room) return;
   const ps = peersIn(), h = hostPeer();
   // si el anfitrión se va, el que más tiempo lleva en la sala pasa a serlo
-  if (!h && ps.length && ps[0].isMe && ps[0].sameTab) { net.host = true; net.room.presence({ host: true }).catch(() => {}); shareMap(); }
+  if (h) net.hadHost = true;
+  if (!h && net.hadHost && ps.length && ps[0].isMe && ps[0].sameTab) { net.host = true; net.room.presence({ host: true }).catch(() => {}); shareMap(); }
   if (h && !(h.isMe && h.sameTab) && h.presence.map !== net.mapCode) { net.mapCode = h.presence.map; const m = net.mapCode ? Maps.decode(net.mapCode) : null; net.map = m ? Maps.toDef(m, S) : null; }
   // salida dada por el anfitrión
   if (h && h.presence.start && h.presence.start.n > net.startN) startOnlineRace(h.presence.start, ps);
@@ -1541,32 +1586,40 @@ function startOnlineRace(st, ps) {
   race = S.newRace(trackFor(st.track), st.order.length, st.seed, { online: true, params });
   race.cars.forEach((c, i) => { c.player = i === idx ? 0 : -1; c.remote = i !== idx; c.peer = st.order[i]; });
   race.me = race.cars[idx];
-  net.racing = true; net.sendT = 0; net.granted = false;
+  net.racing = true; net.sendT = 0; net.fullT = 0; net.granted = false;
   buildWorld(race, looks);
   vis(['home', 'garage', 'results', 'pause', 'bar', 'chestModal', 'online'], false); vis(['hud', 'touch'], true);
-  paused = false; finishShown = 0; lastCount = ''; raceOver = false; acc = 0;
+  paused = false; finishShown = 0; lastCount = ''; raceOver = false;
   showBand('3<small>' + esc(race.T.def.name) + '</small>', 99);
 }
 const r2 = v => Math.round(v * 100) / 100;
 function netSend(dt) {
-  net.sendT -= dt; if (net.sendT > 0 || !net.room) return; net.sendT = 1 / 15;
+  net.sendT -= dt; if (net.sendT > 0 || !net.room) return; 
   const c = race.me;
-  const rs = [net.startN, r2(c.x), r2(c.z), r2(c.h), r2(c.vx), r2(c.vz), c.steer, (c.nitroT > 0 ? 1 : 0) | (c.drifting ? 2 : 0) | (c.off ? 4 : 0), c.lap, c.idx, c.finished ? r2(c.finishTime) : 0];
+  const rs = [net.startN, r2(c.x), r2(c.z), r2(c.h), r2(c.vx), r2(c.vz), c.steer, (c.nitroT > 0 ? 1 : 0) | (c.drifting ? 2 : 0) | (c.off ? 4 : 0), c.lap, c.idx, c.finished ? r2(c.finishTime) : 0, Math.round(race.clock * 1000) / 1000];
+  // conexión directa: posiciones ligeras 30 veces por segundo; la sala completa solo dos (por si se pierde alguna)
+  const fast = net.room.fast && peersIn().every(p => p.presence.v >= 2);
+  net.sendT = fast ? 1 / 30 : 1 / 15;
+  if (fast) { net.room.fast(rs); if (race.clock - net.fullT < 0.5) return; net.fullT = race.clock; }
   net.room.presence({ rs }).catch(() => {});
 }
+// Una posición recibida de otro teléfono, por la sala o por el canal rápido
+function remoteState(c, rs) {
+  if (!Array.isArray(rs) || rs[0] !== net.startN || rs.length < 11 || !rs.slice(1).every(Number.isFinite)) return;
+  const now = performance.now() / 1000;
+  S.netPush(race, c, { t: rs.length > 11 ? rs[11] : now, x: rs[1], z: rs[2], h: rs[3], vx: rs[4], vz: rs[5], steer: Math.max(-1, Math.min(1, rs[6])), fl: rs[7] | 0, idx: Math.max(0, Math.min(race.T.N - 1, rs[9] | 0)) }, now);
+  c.lap = Math.max(c.lap, rs[8] | 0);
+  if (rs[10] > 0 && !c.finished) { c.finished = true; c.finishTime = rs[10]; }
+}
+function onFast(peer, rs) { if (!net.racing || !race) return; const c = race.cars.find(q => q.remote && q.peer === peer); if (c) { c.gone = false; remoteState(c, rs); } }
 function applyRemote(ps) {
   for (const c of race.cars) {
     if (!c.remote) continue;
     const p = ps.find(q => q.peer === c.peer);
     if (!p) { c.gone = true; continue; }
-    const rs = p.presence.rs;
-    if (!Array.isArray(rs) || rs[0] !== net.startN || rs.length < 11 || !rs.slice(1).every(Number.isFinite)) continue;
     c.gone = false;
-    c.net = { x: rs[1], z: rs[2], h: rs[3], vx: rs[4], vz: rs[5], age: 0 };
-    if (!c.seen) { c.seen = true; c.x = rs[1]; c.z = rs[2]; c.h = rs[3]; }
-    c.steer = Math.max(-1, Math.min(1, rs[6])); c.nitroT = rs[7] & 1 ? 1 : 0; c.drifting = !!(rs[7] & 2); c.off = !!(rs[7] & 4);
-    c.lap = rs[8] | 0; c.idx = Math.max(0, Math.min(race.T.N - 1, rs[9] | 0));
-    if (rs[10] > 0 && !c.finished) { c.finished = true; c.finishTime = rs[10]; }
+    const rs = p.presence.rs;
+    remoteState(c, rs);
   }
 }
 function grantOnline(pos) {
@@ -1596,23 +1649,47 @@ $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinRoo
 $('startOnline').onclick = hostStart;
 $('onTrack').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; save.track = +b.dataset.t; persist(); shareMap(); renderLobby(); });
 
+// La simulación avanza justo lo que dura cada imagen, repartido en pasos de ~1/120 s: con pasos fijos sobraba
+// o faltaba uno de vez en cuando y el movimiento temblaba.
+function steps(dt, now) { race.clock = now / 1000 - dt; return Math.max(1, Math.round(dt * 120)); }
+// Calidad automática: si el teléfono no llega a unas 50 imágenes por segundo, baja la resolución y las sombras.
+const QUALITY = [[2, 1536], [1.5, 1536], [1.25, 1024], [1, 1024], [0.8, 0]];
+const qual = { lv: 0, n: 0, sum: 0, prev: 0, bad: 0, done: false };
+function setQuality(lv) {
+  qual.lv = lv; const [pr, sh] = QUALITY[lv];
+  renderer.setPixelRatio(Math.min(pr, window.devicePixelRatio || 1));
+  sun.castShadow = sh > 0;
+  if (sh && sun.shadow.mapSize.x !== sh) { sun.shadow.mapSize.set(sh, sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  try { localStorage.setItem('polvareda.calidad', lv); } catch (e) {}
+}
+function watchQuality(ms) {
+  if (qual.done || ms <= 0 || ms > 250) return;
+  qual.n++; if (qual.n <= 20) return; // deja asentarse tras cada cambio
+  qual.sum += ms; if (qual.n < 110) return;
+  const avg = qual.sum / 90; qual.n = 0; qual.sum = 0;
+  if (qual.prev) { qual.bad = avg > qual.prev * 0.93 ? qual.bad + 1 : 0; }
+  // bajar no ayuda (p. ej. ahorro de batería a 30 imágenes): se recupera la calidad y se deja
+  if (qual.bad >= 2) { qual.done = true; setQuality(Math.max(0, qual.lv - 2)); return; }
+  if (avg > 20 && qual.lv < QUALITY.length - 1) { qual.prev = avg; setQuality(qual.lv + 1); } else { qual.prev = 0; qual.bad = 0; }
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+  const raw = now - last, dt = Math.min(0.05, Math.max(0.0005, raw / 1000 || 0)); last = now;
   if (!race) { renderShow(dt); return; }
   if (net.racing && raceOver) {
-    acc += dt; const h = 1 / 120; while (acc >= h) { S.step(race, h, [{}]); acc -= h; }
+    const n = steps(dt, now), h = dt / n; for (let i = 0; i < n; i++) S.step(race, h, [{}]);
     netSend(dt); net.resT -= dt; if (net.resT <= 0) { net.resT = 0.5; renderResTable(); }
     renderCars(dt);
   } else if ((!paused || net.racing) && !raceOver) {
-    acc += dt; const h = 1 / 120, steer = paused ? 0 : (input.left ? -1 : 0) + (input.right ? 1 : 0);
-    while (acc >= h) { S.step(race, h, [{ steer, nitro: !paused && input.nitro }]); handleEvents(); acc -= h; }
+    const n = steps(dt, now), h = dt / n, steer = paused ? 0 : (input.left ? -1 : 0) + (input.right ? 1 : 0);
+    for (let i = 0; i < n; i++) { S.step(race, h, [{ steer, nitro: !paused && input.nitro }]); handleEvents(); }
     if (net.racing) netSend(dt);
     updateCountdown();
     if (bandTimer < 99) { bandTimer -= dt; if (bandTimer <= 0) $('band').classList.add('hidden'); }
     if (finishShown > 0) { finishShown -= dt; if (finishShown <= 0) showResults(); }
     renderCars(dt); updateHud();
   }
+  if (!paused) watchQuality(raw);
   updateCamera(paused ? 0 : dt);
   renderer.render(scene, camera);
 }
@@ -1621,6 +1698,6 @@ try { if (localStorage.getItem(DEMO)) demoOn(); } catch (e) {}
 window.Cars.ready.then(() => { initScene(); resize(); goHome(); requestAnimationFrame(frame); connectCloud(); });
 }
 </script>
-<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+<script>if ('serviceWorker' in navigator && !/PolvaredaApp/.test(navigator.userAgent)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>
