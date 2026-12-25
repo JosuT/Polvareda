@@ -377,7 +377,7 @@
     if (c.nitroBtn && !c.nitroPrev && c.charge >= 1 && c.nitroT <= 0) { c.charge -= 1; c.nitroT = CFG.nitroTime; race.events.push({ t: 'nitro', c }); }
     c.nitroPrev = c.nitroBtn;
     if (c.nitroT > 0) c.nitroT -= dt;
-    let vt = P.vMax * vmaxMul * (1 - CFG.driftLoss * Math.min(1, c.drift / 1.0));
+    let vt = P.vMax * vmaxMul * (1 - (P.driftLoss === undefined ? CFG.driftLoss : P.driftLoss) * Math.min(1, c.drift / 1.0));
     if (c.off) vt *= P.offroad; else if (c.mud) vt *= 0.8;
     if (c.nitroT > 0) vt *= P.nitroMul;
     if (sp < vt) sp = Math.min(vt, sp + P.accel * (c.nitroT > 0 ? 1.8 : 1) * dt);

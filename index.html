@@ -1119,6 +1119,8 @@ function startRace() {
   const L = LEAGUES[league(save.trophies)];
   const me = { id: save.sel, color: carColor(save.sel), params: window.Cars.physics(effStats(save.sel)) };
   looks = [me, ...pickBots()];
+  // los rivales corren cerca de tu nivel: un tercio de la diferencia real entre coches
+  looks.slice(1).forEach(b => { b.params.vMax = me.params.vMax + (b.params.vMax - me.params.vMax) * 0.35; });
   race = S.newRace(testDef || save.track, 1, (Date.now() & 0xffff) + 1, { params: looks.map(l => l.params), botSkill: [0.965, 0.95, 0.935].map(v => v + L.skill) });
   race.me = race.cars.find(c => !c.bot); net.racing = false;
   buildWorld(race, looks);

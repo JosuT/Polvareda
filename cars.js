@@ -349,14 +349,18 @@
   // Convierte estadísticas (0-100, con mejoras) en parámetros de física.
   function physics(stats) {
     const [sp, ac, ha, ni, of] = stats.map(v => Math.max(0, Math.min(120, v)) / 100);
+    // Medido en un vídeo del original con el coche más rápido (largos de coche por segundo): ~9 en recta,
+    // ~7 derrapando y ~11 con nitro. Aquí un coche mide ~3,25. El primer coche se queda como estaba (18,4).
+    const vMax = 12.7 + sp * 15.1;    // Chispa 18,4 – Rayo a tope 29
     return {
-      vMax: 16.5 + sp * 5.0,          // 16.5 – 21.5
+      vMax,
       accel: 11 + ac * 10,            // 11 – 21
       steer: 1.75 + ha * 0.55,        // 1.75 – 2.3
       gripSteer: 2.0 + ha * 0.6,
-      nitroMul: 1.3 + ni * 0.22,      // 1.30 – 1.52
+      nitroMul: 1 + (5.7 + ni * 2.7) / vMax, // el nitro suma lo mismo a todos: unos 7 u/s
       chargeRate: 0.19 + ni * 0.1,
       offroad: 0.5 + of * 0.42,       // 0.50 – 0.92
+      driftLoss: 0.13 + Math.max(0, sp - 0.38) * 0.2, // los rápidos pierden más al cruzarse
     };
   }
 
