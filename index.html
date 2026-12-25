@@ -166,7 +166,11 @@ td:last-child{text-align:right}
 /* Garaje */
 #garage{display:grid;grid-template-rows:auto 1fr auto;gap:10px}
 #gHead{display:flex;align-items:center;gap:10px}
-#gHead h1{font-size:34px}
+#gHead h1{font-size:34px;flex:1}
+#demoBtn,#demoChip{background:#3a3d4d;border-radius:12px;padding:8px 12px;font-weight:800;font-size:14px;min-height:44px}
+#demoBtn{border:2px solid var(--acc2)}#demoChip{order:3}
+@media(orientation:landscape) and (max-height:430px){#demoChip{order:0;min-height:0;margin-left:auto}}
+#demoBtn[aria-pressed=true],#demoChip{background:#2f8f4e}
 #gBack{padding:10px 16px;border-radius:12px;background:var(--panel);font-weight:800}
 #carList{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
 .ci{flex:none;width:116px;scroll-snap-align:start;background:var(--panel);border-radius:14px;padding:4px 4px 8px;text-align:center;border:3px solid transparent;font-size:13px;font-weight:700;position:relative}
@@ -215,6 +219,7 @@ td:last-child{text-align:right}
 <div id="home" class="screen hidden">
   <div id="homeTop">
     <div id="logo">Polva<span>reda</span></div>
+    <button id="demoChip" class="hidden">Modo prueba ✕</button>
     <button id="carTag" aria-label="Abrir el garaje"><small>Tu coche</small><b id="carName">Chispa</b><small id="carInspo"></small></button>
   </div>
   <div id="homeBottom">
@@ -226,7 +231,7 @@ td:last-child{text-align:right}
 </div>
 
 <div id="garage" class="screen hidden">
-  <div id="gHead"><button id="gBack">◀ Volver</button><h1>Garaje</h1></div>
+  <div id="gHead"><button id="gBack">◀ Volver</button><h1>Garaje</h1><button id="demoBtn" aria-pressed="false"></button></div>
   <div></div>
   <div style="display:grid;gap:10px">
     <div id="carList"></div>
@@ -373,10 +378,23 @@ let save;
 try { save = migrate(JSON.parse(localStorage.getItem(LS) || 'null')); } catch (e) { save = fresh(); }
 try { const old = JSON.parse(localStorage.getItem('polvareda.best') || 'null'); if (old && !Object.keys(save.best).length) save.best = old; } catch (e) {}
 const remote = { ref: null, ready: false, timer: 0 };
+// Modo prueba: `save` pasa a ser una copia con todos los coches al máximo y la partida de verdad espera en `real`.
+// De la copia solo se guardan los circuitos propios, la pista elegida y el apodo; los premios no cuentan.
+let real = null;
+const DEMO = 'polvareda.prueba';
+function demoOn() {
+  if (real) return; real = save; save = JSON.parse(JSON.stringify(real));
+  for (const c of CARS) { const o = save.owned[c.id]; save.owned[c.id] = { up: [0, 0, 0, 0, 0].map(() => UP_MAX), paint: o ? o.paint : -1, paints: PAINTS.map((_, i) => i) }; }
+  save.chests = [null, null, null, null]; loadMine(save);
+  try { const last = localStorage.getItem(DEMO); if (last && save.owned[last]) save.sel = last; localStorage.setItem(DEMO, save.sel); } catch (e) {}
+}
+function demoOff() { if (!real) return; const d = save; save = real; real = null; keepFrom(d); loadMine(save); try { localStorage.removeItem(DEMO); } catch (e) {} }
+function keepFrom(d) { const r = real || save; r.mine = d.mine.slice(); r.track = d.track; r.nick = d.nick; for (const k in r.best) if (k.startsWith('mio-') && !(k in d.best)) delete r.best[k]; }
 function persist() {
+  if (real) { const d = save, r = real; try { localStorage.setItem(DEMO, d.sel); } catch (e) {} keepFrom(d); save = r; real = null; try { persist(); } finally { save = d; real = r; } return; }
   save.t = Date.now();
   try { localStorage.setItem(LS, JSON.stringify(save)); } catch (e) {}
-  if (remote.ready && remote.ref) { clearTimeout(remote.timer); remote.timer = setTimeout(() => remote.ref.set(JSON.parse(JSON.stringify(save))).catch(() => {}), 1200); }
+  if (remote.ready && remote.ref) { clearTimeout(remote.timer); const full = JSON.parse(JSON.stringify(save)); remote.timer = setTimeout(() => remote.ref.set(full).catch(() => {}), 1200); }
 }
 async function connectCloud() {
   try {
@@ -387,9 +405,9 @@ async function connectCloud() {
     const snap = await ref.get();
     if (snap.metadata && snap.metadata.fromCache) return; // sin respuesta real del servidor: no tocar nada
     remote.ref = ref;
-    if (snap.exists) { const r = snap.data(); if ((r.t || 0) > (save.t || 0)) { save = migrate(JSON.parse(JSON.stringify(r))); try { localStorage.setItem(LS, JSON.stringify(save)); } catch (e) {} refreshUI(); toast('Partida cargada de tu cuenta'); } }
+    if (snap.exists) { const r = snap.data(); if ((r.t || 0) > ((real || save).t || 0)) { const demo = !!real; if (demo) real = null; save = migrate(JSON.parse(JSON.stringify(r))); try { localStorage.setItem(LS, JSON.stringify(save)); } catch (e) {} if (demo) demoOn(); refreshUI(); toast('Partida cargada de tu cuenta'); } }
     remote.ready = true;
-    if (!snap.exists || (snap.data().t || 0) < (save.t || 0)) persist();
+    if (!snap.exists || (snap.data().t || 0) < ((real || save).t || 0)) persist();
   } catch (e) { /* sin nube: se queda en este navegador */ }
 }
 
@@ -1056,7 +1074,9 @@ function initScene() {
   scene.add(sun, sun.target);
   buildShow();
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() {
+  if (!camera) return; // aún cargando
+  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 
 // ---------- Entrada ----------
@@ -1145,9 +1165,9 @@ function showResults() {
   raceOver = true;
   const res = S.results(race), me = race.me;
   const myPos = res.findIndex(r => r.c === me) + 1;
-  const g = testDef ? { out: [], rec: false } : net.racing ? grantOnline(myPos) : grantRace(myPos, me.finishTime);
+  const g = testDef || real ? { out: [], rec: false } : net.racing ? grantOnline(myPos) : grantRace(myPos, me.finishTime);
   $('resTitle').textContent = myPos === 1 ? '¡Has ganado!' : 'Has quedado ' + myPos + 'º';
-  $('rec').textContent = testDef ? 'Prueba: no da premios. Tu tiempo: ' + fmt(me.finishTime) : (g.rec ? 'Nuevo récord en ' : 'Récord en ') + race.T.def.name + ': ' + fmt(save.best[race.T.def.id]) + (g.newLeague ? ' · ¡Subes a la liga ' + g.newLeague + '!' : '');
+  $('rec').textContent = testDef || real ? 'Prueba: no da premios. Tu tiempo: ' + fmt(me.finishTime) : (g.rec ? 'Nuevo récord en ' : 'Récord en ') + race.T.def.name + ': ' + fmt(save.best[race.T.def.id]) + (g.newLeague ? ' · ¡Subes a la liga ' + g.newLeague + '!' : '');
   renderResTable();
   let html = g.out.map(([k, v]) => '<div class="rw pop">' + ICO[k] + v + '</div>').join('');
   if (g.chest === 'ok') html += '<div class="rw pop">' + chestSvg(g.type, false, 'width:34px;height:28px') + CHESTS[g.type].n + '</div>';
@@ -1403,10 +1423,16 @@ function refreshBar() {
   $('keyTimer').textContent = save.keys >= FREE_KEY_CAP ? '' : '+1 en ' + dur(save.lastKey + FREE_KEY_MS - Date.now());
 }
 function refreshUI() {
+  $('demoChip').classList.toggle('hidden', !real); $('demoBtn').setAttribute('aria-pressed', !!real); $('demoBtn').textContent = real ? 'Salir de prueba' : 'Probar todos';
   refreshBar(); renderTracks(); renderSlots();
   const car = byId(save.sel); $('carName').textContent = car.name; $('carInspo').textContent = car.inspo;
   if (!$('garage').classList.contains('hidden')) { renderCarList(); renderGarage(); } else setShowCar(save.sel, carColor(save.sel));
 }
+function setDemo(on) {
+  if (on) demoOn(); else demoOff(); gSel = save.sel; refreshUI(); if (!$('garage').classList.contains('hidden')) setShowCar(gSel, carColor(gSel));
+  toast(on ? 'Todos los coches al máximo. Tu progreso está a salvo.' : 'Vuelves a tu partida de siempre');
+}
+$('demoBtn').onclick = () => setDemo(!real); $('demoChip').onclick = () => setDemo(false);
 setInterval(() => { if (!race) { refreshBar(); if (!$('home').classList.contains('hidden')) renderSlots(); } }, 1000);
 
 // ---------- Online: cada jugador con su teléfono ----------
@@ -1591,6 +1617,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
+try { if (localStorage.getItem(DEMO)) demoOn(); } catch (e) {}
 window.Cars.ready.then(() => { initScene(); resize(); goHome(); requestAnimationFrame(frame); connectCloud(); });
 }
 </script>

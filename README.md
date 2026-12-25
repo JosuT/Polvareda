@@ -2,7 +2,7 @@
 
 Juego de carreras de derrapes con vista aérea. El coche acelera solo y se maneja con dos botones; derrapar carga el nitro.
 
-- Jugar: https://josut.github.io/polvareda/
+- Jugar: https://josut.github.io/Polvareda/
 - Online entre teléfonos: botón **Online**, crear sala y pasar el código de 4 letras (hasta 4 jugadores). La conexión es directa entre móviles (WebRTC con PeerJS).
 - Se puede instalar en el móvil: en Chrome, menú ⋮ → *Añadir a pantalla de inicio*.
 - El progreso se guarda en el propio teléfono.
