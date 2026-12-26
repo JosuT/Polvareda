@@ -56,6 +56,7 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 @media(max-width:460px){#bar{flex-wrap:nowrap}#keyTimer{display:none}}
 
 /* Pantallas */
+#credits{margin-top:12px;color:var(--muted);font-size:13px}#credits summary{cursor:pointer;min-height:36px;display:flex;align-items:center}#credits p{margin:0 0 8px}#credits a{color:var(--acc2)}
 #sndBtn,#fsBtn{width:36px;height:36px;border-radius:50%;background:var(--panel);display:grid;place-items:center;flex:none}
 @media(orientation:landscape) and (max-height:619px){#pauseBtn{top:12px}}
 .screen{position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);overflow:auto;padding:64px 12px 16px}
@@ -241,6 +242,10 @@ td:last-child{text-align:right}
       <div class="parts" id="gParts"></div>
       <div class="paints" id="gPaints"></div>
       <div id="gAct"></div>
+      <details id="credits"><summary>Créditos</summary>
+        <p>Motores: CryHam, de <a target="_blank" rel="noopener" href="https://github.com/stuntrally/stuntrally3">Stunt Rally</a> (<a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), hechos con un simulador; ikbenraar y sketchy.dog (CC BY 4.0), ninebilly, dudebrobrodude, editboy23 y Ears68 (CC0), de Freesound, en los cortes de DRIFTLINE.</p>
+        <p>Derrape: Landeplage, para Kenney (CC0). Grava: Joseph Sardin, BigSoundBank (CC0). Todos los sonidos están recortados, igualados de volumen y pasados a 22 kHz.</p>
+        <p>Modelos de coches: mint.gg (CC0), simplificados.</p></details>
     </div>
   </div>
 </div>
@@ -314,6 +319,7 @@ td:last-child{text-align:right}
 <script src="models.js"></script>
 <script src="scenery.js"></script>
 <script src="cars.js"></script>
+<script src="sounds.js"></script>
 <script src="engine.js"></script>
 <script src="editor.js"></script>
 <script>

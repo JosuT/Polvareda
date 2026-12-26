@@ -8,24 +8,26 @@
   // V8 americano: cada escape recibe las explosiones a destiempo y suena a borboteo
   const V8 = [0, 0.115, 0.25, 0.385, 0.5, 0.615, 0.75, 0.885], V8W = [1, 0.55, 0.9, 0.5, 1, 0.6, 0.45, 0.85];
   // fire: momento de cada explosión en el ciclo; w: fuerza; idle/red: ralentí y corte (rpm); res: resonancias del
-  // escape (Hz); ring: lo que duran (s); air: soplido; rasp: aspereza; turbo, whine, pop: 0-1; gears: marchas
+  // escape (Hz); ring: lo que duran (s); air: soplido; rasp: aspereza; turbo, whine, pop: 0-1; gears: marchas;
+  // bank: grabación de sounds.js que se usa en su lugar (el resto de datos sigue mandando en marchas, turbo y petardeo)
   const ENGINES = {
-    chispa: { fire: even(4), w: [1, 0.8, 0.95, 0.75], idle: 1100, red: 7400, res: [210, 640, 1500], ring: 0.006, air: 0.22, rasp: 2.2, pop: 0.5, gears: 4 },
-    mariquita: { fire: [0, 0.24, 0.51, 0.74], w: [1, 0.6, 0.85, 0.7], idle: 950, red: 6400, res: [165, 480, 2300], ring: 0.008, air: 0.35, rasp: 1.6, pop: 0.35, gears: 4 },
-    bisonte: { fire: V8, w: V8W, idle: 750, red: 5900, res: [92, 235, 620], ring: 0.014, air: 0.16, rasp: 2.2, pop: 0.6, gears: 4 },
-    toro: { fire: V8, w: [1, 0.7, 0.9, 0.65, 1, 0.7, 0.6, 0.9], idle: 800, red: 6900, res: [115, 330, 900], ring: 0.011, air: 0.18, rasp: 2.8, whine: 0.55, whineK: 11.5, pop: 0.65, gears: 5 },
-    mula: { fire: even(6), w: [1, 0.75, 0.85, 0.9, 0.7, 0.8], idle: 700, red: 4900, res: [105, 270, 540], ring: 0.012, air: 0.3, rasp: 1.4, pop: 0.2, gears: 4 },
-    jabali: { fire: V8, w: [1, 0.35, 0.8, 0.4, 0.95, 0.45, 0.3, 0.75], idle: 650, red: 5300, res: [70, 175, 430], ring: 0.018, air: 0.22, rasp: 3, pop: 0.6, gears: 4 },
-    mamut: { fire: even(8), w: [1, 0.85, 0.95, 0.8, 1, 0.9, 0.8, 0.95], idle: 650, red: 3600, res: [82, 310, 1900], ring: 0.007, air: 0.55, rasp: 1.8, turbo: 0.6, turboHz: 5200, pop: 0, gears: 5 },
-    zorro: { fire: even(5), w: [1, 0.7, 0.92, 0.6, 0.85], idle: 1200, red: 8300, res: [175, 520, 1250], ring: 0.008, air: 0.25, rasp: 3.2, turbo: 0.8, turboHz: 7800, whine: 0.3, whineK: 8.3, pop: 1, gears: 5 },
-    grulla: { fire: even(4), w: [1, 0.92, 0.97, 0.9], idle: 1000, red: 8600, res: [290, 880, 2100], ring: 0.005, air: 0.4, rasp: 2.4, pop: 0.6, gears: 5 },
-    halcon: { fire: even(6), w: [1, 0.9, 0.96, 0.92, 0.98, 0.88], idle: 850, red: 7300, res: [185, 430, 1100], ring: 0.009, air: 0.2, rasp: 2, pop: 0.45, gears: 5 },
-    tejon: { fire: even(6), w: [1, 0.95, 0.9, 1, 0.92, 0.94], idle: 950, red: 8200, res: [135, 390, 760], ring: 0.009, air: 0.2, rasp: 2.6, turbo: 1, turboHz: 6400, pop: 0.85, gears: 6 },
-    rayo: { fire: even(12), w: [1, 0.86, 0.93, 0.84, 0.97, 0.88, 0.95, 0.85, 0.98, 0.87, 0.92, 0.89], idle: 1000, red: 8700, res: [240, 720, 1750], ring: 0.006, air: 0.16, rasp: 2, pop: 0.55, gears: 5 },
-    cometa: { fire: even(10), w: [1, 0.72, 0.95, 0.7, 0.98, 0.74, 0.94, 0.71, 0.97, 0.73], idle: 1300, red: 9000, res: [320, 1050, 2600], ring: 0.005, air: 0.18, rasp: 3, whine: 0.6, whineK: 6.7, pop: 0.8, gears: 6 },
-    duna: { fire: [0, 0.27, 0.5, 0.77], w: [1, 0.5, 0.95, 0.45], idle: 850, red: 6300, res: [125, 560, 980], ring: 0.011, air: 0.45, rasp: 3, pop: 0.75, gears: 4 },
+    chispa: { bank: 'diesel', fire: even(4), w: [1, 0.8, 0.95, 0.75], idle: 1100, red: 7400, res: [210, 640, 1500], ring: 0.006, air: 0.22, rasp: 2.2, pop: 0.5, gears: 4 },
+    mariquita: { bank: 'boxer', fire: [0, 0.24, 0.51, 0.74], w: [1, 0.6, 0.85, 0.7], idle: 950, red: 6400, res: [165, 480, 2300], ring: 0.008, air: 0.35, rasp: 1.6, pop: 0.35, gears: 4 },
+    bisonte: { bank: 'realv8', fire: V8, w: V8W, idle: 750, red: 5900, res: [92, 235, 620], ring: 0.014, air: 0.16, rasp: 2.2, pop: 0.6, gears: 4 },
+    toro: { bank: 'v8c', fire: V8, w: [1, 0.7, 0.9, 0.65, 1, 0.7, 0.6, 0.9], idle: 800, red: 6900, res: [115, 330, 900], ring: 0.011, air: 0.18, rasp: 2.8, whine: 0.55, whineK: 11.5, pop: 0.65, gears: 5 },
+    mula: { bank: 'v8b', fire: even(6), w: [1, 0.75, 0.85, 0.9, 0.7, 0.8], idle: 700, red: 4900, res: [105, 270, 540], ring: 0.012, air: 0.3, rasp: 1.4, pop: 0.2, gears: 4 },
+    jabali: { bank: 'v8a', fire: V8, w: [1, 0.35, 0.8, 0.4, 0.95, 0.45, 0.3, 0.75], idle: 650, red: 5300, res: [70, 175, 430], ring: 0.018, air: 0.22, rasp: 3, pop: 0.6, gears: 4 },
+    mamut: { bank: 'diesel', fire: even(8), w: [1, 0.85, 0.95, 0.8, 1, 0.9, 0.8, 0.95], idle: 650, red: 3600, res: [82, 310, 1900], ring: 0.007, air: 0.55, rasp: 1.8, turbo: 0.6, turboHz: 5200, pop: 0, gears: 5 },
+    zorro: { bank: 'turbo4', fire: even(5), w: [1, 0.7, 0.92, 0.6, 0.85], idle: 1200, red: 8300, res: [175, 520, 1250], ring: 0.008, air: 0.25, rasp: 3.2, turbo: 0.8, turboHz: 7800, whine: 0.3, whineK: 8.3, pop: 1, gears: 5 },
+    grulla: { bank: 'realm3', fire: even(4), w: [1, 0.92, 0.97, 0.9], idle: 1000, red: 8600, res: [290, 880, 2100], ring: 0.005, air: 0.4, rasp: 2.4, pop: 0.6, gears: 5 },
+    halcon: { bank: 'seis', fire: even(6), w: [1, 0.9, 0.96, 0.92, 0.98, 0.88], idle: 850, red: 7300, res: [185, 430, 1100], ring: 0.009, air: 0.2, rasp: 2, pop: 0.45, gears: 5 },
+    tejon: { bank: 'real6', fire: even(6), w: [1, 0.95, 0.9, 1, 0.92, 0.94], idle: 950, red: 8200, res: [135, 390, 760], ring: 0.009, air: 0.2, rasp: 2.6, turbo: 1, turboHz: 6400, pop: 0.85, gears: 6 },
+    rayo: { bank: 'v12', fire: even(12), w: [1, 0.86, 0.93, 0.84, 0.97, 0.88, 0.95, 0.85, 0.98, 0.87, 0.92, 0.89], idle: 1000, red: 8700, res: [240, 720, 1750], ring: 0.006, air: 0.16, rasp: 2, pop: 0.55, gears: 5 },
+    cometa: { bank: 'v8d', fire: even(10), w: [1, 0.72, 0.95, 0.7, 0.98, 0.74, 0.94, 0.71, 0.97, 0.73], idle: 1300, red: 9000, res: [320, 1050, 2600], ring: 0.005, air: 0.18, rasp: 3, whine: 0.6, whineK: 6.7, pop: 0.8, gears: 6 },
+    duna: { bank: 'boxer2', fire: [0, 0.27, 0.5, 0.77], w: [1, 0.5, 0.95, 0.45], idle: 850, red: 6300, res: [125, 560, 980], ring: 0.011, air: 0.45, rasp: 3, pop: 0.75, gears: 4 },
   };
   const DEEP = 0.86; // tono general: por debajo de 1, motores más graves
+  const SKID = 'skid-k', GRAVEL = 'grava-c';
   const RATE = 32000, cache = {};
   function rng(s) { return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
@@ -68,10 +70,10 @@
   }
 
   // Grabaciones (sounds.js): bucles a varios regímenes, en µ-law a 22 kHz
-  const DATA_RATE = 22050, decoded = {};
+  const DATA_RATE = 22050, decoded = {}, MU = Float32Array.from({ length: 256 }, (_, i) => { const u = (i - 128) / 127; return Math.sign(u) * (Math.pow(256, Math.abs(u)) - 1) / 255; });
   function sample(ctx, key, b64) {
     let d = decoded[key];
-    if (!d) { const s = atob(b64); d = decoded[key] = new Float32Array(s.length); for (let i = 0; i < d.length; i++) { const u = (s.charCodeAt(i) - 128) / 127; d[i] = Math.sign(u) * (Math.pow(256, Math.abs(u)) - 1) / 255; } }
+    if (!d) { const s = atob(b64); d = decoded[key] = new Float32Array(s.length); for (let i = 0; i < d.length; i++) d[i] = MU[s.charCodeAt(i)]; }
     const b = ctx.createBuffer(1, d.length, DATA_RATE); b.copyToChannel(d, 0); return b;
   }
 
@@ -208,6 +210,7 @@
     document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); });
   }
   const setLevel = () => { if (master) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.04); };
+  const bankOf = id => (ENGINES[id] || ENGINES.chispa).bank;
   let list = null, blip = 0;
   G.Engine = {
     ENGINES, Voice, Tyres,
@@ -229,10 +232,10 @@
     update(dt, st, counting, quiet) {
       if (hush !== (quiet ? 0 : 1)) { hush = quiet ? 0 : 1; setLevel(); }
       if (!list || !ctx || muted || quiet) return;
-      if (!voices.length) voices = list.cars.map((c, i) => ({ v: Voice(ctx, c.id, master, i === list.me), sp: 0, acc: 0 }));
+      if (!voices.length) voices = list.cars.map((c, i) => ({ v: Voice(ctx, c.id, master, i === list.me, bankOf(c.id)), sp: 0, acc: 0 }));
       blip += dt;
       const me = st[list.me];
-      if (!tyres) tyres = Tyres(ctx, master);
+      if (!tyres) tyres = Tyres(ctx, master, SKID, GRAVEL);
       tyres.update(dt, { slip: me.drifting && !me.air ? Math.min(1, 0.35 + (me.drift || 0)) : 0, loose: me.air ? 0 : me.off ? 1 : me.mud ? 0.6 : 0, sp: Math.min(1, me.speed / list.cars[list.me].vMax) });
       voices.forEach((o, i) => {
         const c = st[i], own = i === list.me; if (!c) return;
@@ -246,7 +249,7 @@
     },
     stop() { clear(); list = null; if (prev) { prev.v.stop(); prev = null; } },
     // Garaje: dos acelerones y se apaga
-    preview(id) { unlock(); if (!ctx || muted) return; if (prev) prev.v.stop(); if (hush !== 1) { hush = 1; setLevel(); } prev = { v: Voice(ctx, id, master, true), t: 0 }; },
+    preview(id) { unlock(); if (!ctx || muted) return; if (prev) prev.v.stop(); if (hush !== 1) { hush = 1; setLevel(); } prev = { v: Voice(ctx, id, master, true, bankOf(id)), t: 0 }; },
     tick(dt) {
       if (!prev) return; prev.t += dt; const t = prev.t;
       if (t > 2.6) { prev.v.stop(); prev = null; return; }
