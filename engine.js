@@ -67,15 +67,26 @@
     const b = ctx.createBuffer(1, RATE, RATE); b.copyToChannel(noiseData, 0); return b;
   }
 
+  // Grabaciones (sounds.js): bucles a varios regímenes, en µ-law a 22 kHz
+  const DATA_RATE = 22050, decoded = {};
+  function sample(ctx, key, b64) {
+    let d = decoded[key];
+    if (!d) { const s = atob(b64); d = decoded[key] = new Float32Array(s.length); for (let i = 0; i < d.length; i++) { const u = (s.charCodeAt(i) - 128) / 127; d[i] = Math.sign(u) * (Math.pow(256, Math.abs(u)) - 1) / 255; } }
+    const b = ctx.createBuffer(1, d.length, DATA_RATE); b.copyToChannel(d, 0); return b;
+  }
+
   // El motor de un coche. full: con turbo, engranajes y petardeo (el tuyo); los rivales van sin adornos.
-  function Voice(ctx, id, dest, full) {
-    const e = ENGINES[id] || ENGINES.chispa, B = buffers(ctx, ENGINES[id] ? id : 'chispa'), nodes = [];
+  function Voice(ctx, id, dest, full, bankId) {
+    const e = ENGINES[id] || ENGINES.chispa, bank = bankId && G.SOUND_BANKS && G.SOUND_BANKS[bankId], B = bank ? null : buffers(ctx, ENGINES[id] ? id : 'chispa'), nodes = [];
     const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
     const src = b => { const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.start(); nodes.push(s); return s; };
     const osc = (type, f) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); nodes.push(o); return o; };
-    const out = gain(0), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null, lp = ctx.createBiquadFilter(), ga = gain(1), gb = gain(0);
+    const out = gain(0), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null, lp = ctx.createBiquadFilter(), ga = gain(1), gb = gain(0), top = bank && bank[bank.length - 1][0] * 1.12;
     lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.8;
-    const sa = src(B.a), sb = src(B.b); sa.connect(ga).connect(lp); sb.connect(gb).connect(lp); lp.connect(out);
+    let sa, sb, loops = null;
+    if (bank) loops = bank.map(([r, d], i) => { const s = src(sample(ctx, bankId + i, d)), g = gain(0); s.connect(g).connect(lp); return { r, s, g }; });
+    else { sa = src(B.a); sb = src(B.b); sa.connect(ga).connect(lp); sb.connect(gb).connect(lp); }
+    lp.connect(out);
     if (pan) out.connect(pan).connect(dest); else out.connect(dest);
     let nz = null, tO, tG, tF, wO, wG;
     if (full) {
@@ -83,7 +94,7 @@
       if (e.turbo) { tO = osc('sine', 1500); tG = gain(0); tO.connect(tG).connect(out); const s = src(nz); tF = ctx.createBiquadFilter(); tF.type = 'bandpass'; tF.Q.value = 5; const g = gain(1.6); s.connect(tF).connect(g).connect(tG); }
       if (e.whine) { wO = osc('triangle', 400); wG = gain(0); wO.connect(wG).connect(out); }
     }
-    let rpm = e.idle, gear = 0, cut = 0, hold = 0, boost = 0, thr = 0, popT = 0, pops = 0;
+    let rpm = e.idle, gear = 0, cut = 0, hold = 0, boost = 0, thr = 0, bog = 0, fly = 0, cough = 0, coughT = 0, popT = 0, pops = 0;
     const tops = Array.from({ length: e.gears }, (_, i) => 0.36 + 0.64 * Math.pow(i / (e.gears - 1), 0.85)); // la última parte es la que más se usa: derrapar baja una marcha
     const set = (p, v, k) => p.setTargetAtTime(v, ctx.currentTime, k || 0.025);
     function burst(freq, dur, vol, q) {
@@ -98,29 +109,43 @@
     }
     return {
       get rpm() { return rpm; }, get gear() { return gear; },
-      // s: { x: velocidad / máxima, gas: 0-1, free: motor en vacío, slip: 0-1 derrape, vol, pan }
+      // s: { x: velocidad / máxima, gas: 0-1, free: motor en vacío, slip: 0-1 derrape, vol, pan,
+      //      bog: 0-1 lo que se ahoga fuera de pista, air: en el aire }
       update(dt, s) {
         let want, gas = s.gas;
         if (s.free) { gear = 0; want = e.idle + (e.red * 0.8 - e.idle) * gas; }
         else {
           const x = Math.max(0, s.x);
           hold -= dt;
-          if (cut <= 0 && hold <= 0) {
+          bog += ((s.bog || 0) - bog) * Math.min(1, dt * 6); fly += ((s.air ? 1 : 0) - fly) * Math.min(1, dt * (s.air ? 12 : 6));
+          if (cut <= 0 && hold <= 0 && !s.air) {
             if (gear < e.gears - 1 && x > tops[gear] * 0.97) { gear++; cut = 0.12; hold = 0.3; lift(); }
-            else if (gear > 0 && x < tops[gear - 1] * 0.92) { gear--; hold = 0.15; }
+            else if (gear > 0 && x < tops[gear - 1] * (0.92 - 0.3 * bog)) { gear--; hold = 0.15; } // ahogado, va arrastrando la marcha
           }
           want = e.red * Math.min(1.06, x / tops[gear] * 0.97 + s.slip * 0.09); // las ruedas patinan al derrapar
-          want = Math.max(want, e.red * 0.42 * (0.5 + gas * 0.5));
+          want *= 1 - 0.24 * bog;
+          want = Math.max(want, e.red * 0.42 * (0.5 + gas * 0.5) * (1 - 0.2 * bog));
+          want = Math.min(e.red * 1.15, want * (1 + 0.13 * fly)); // en un salto las ruedas giran libres
         }
+        // toses irregulares del motor ahogado
+        coughT -= dt; if (coughT <= 0) { coughT = 0.05 + Math.random() * 0.11; cough = Math.random() < 0.55 ? Math.random() : 0; }
         if (cut > 0) { cut -= dt; gas = 0.1; }
         if (thr > 0.6 && gas < 0.4 && cut <= 0) lift();
         thr = gas;
         rpm += (want - rpm) * Math.min(1, dt * (s.free ? 7 : 14));
-        const load = 0.35 + 0.65 * gas, rel = rpm / e.red, mix = Math.max(0, Math.min(1, (rpm - B.lo * 1.15) / (B.hi * 0.85 - B.lo * 1.15)));
-        set(sa.playbackRate, rpm * DEEP / B.lo); set(sb.playbackRate, rpm * DEEP / B.hi);
-        set(ga.gain, Math.cos(mix * Math.PI / 2)); set(gb.gain, Math.sin(mix * Math.PI / 2));
-        set(lp.frequency, 320 + 2300 * load * (0.3 + 0.7 * rel));
-        set(out.gain, s.vol * (0.45 + 0.55 * load) * (0.7 + 0.35 * rel), 0.03);
+        const load = (0.35 + 0.65 * gas) * (1 - 0.5 * bog), rel = rpm / e.red;
+        if (loops) { // se mezclan los dos bucles grabados más cercanos al régimen actual
+          const r = Math.max(loops[0].r * 0.8, rel * top); let i = 0; while (i < loops.length - 2 && r > loops[i + 1].r) i++;
+          const a = loops[i], b = loops[i + 1], m = Math.max(0, Math.min(1, Math.log(r / a.r) / Math.log(b.r / a.r)));
+          loops.forEach((l, k) => { set(l.s.playbackRate, r / l.r); set(l.g.gain, k === i ? Math.cos(m * Math.PI / 2) : k === i + 1 ? Math.sin(m * Math.PI / 2) : 0); });
+          set(lp.frequency, 450 + 3800 * load * (0.3 + 0.7 * rel));
+        } else {
+          const mix = Math.max(0, Math.min(1, (rpm - B.lo * 1.15) / (B.hi * 0.85 - B.lo * 1.15)));
+          set(sa.playbackRate, rpm * DEEP / B.lo); set(sb.playbackRate, rpm * DEEP / B.hi);
+          set(ga.gain, Math.cos(mix * Math.PI / 2)); set(gb.gain, Math.sin(mix * Math.PI / 2));
+          set(lp.frequency, 320 + 2300 * load * (0.3 + 0.7 * rel));
+        }
+        set(out.gain, s.vol * (0.45 + 0.55 * load) * (0.7 + 0.35 * rel) * (1 - 0.6 * bog * cough), 0.02);
         if (pan) set(pan.pan, s.pan || 0, 0.05);
         boost += ((gas > 0.6 ? rel : 0) - boost) * Math.min(1, dt * (gas > 0.6 ? 2.2 : 9));
         if (tO) { const f = e.turboHz * (0.35 + 0.65 * boost); set(tO.frequency, f, 0.05); set(tF.frequency, f, 0.05); set(tG.gain, 0.018 * e.turbo * boost * boost, 0.04); }
@@ -132,7 +157,7 @@
   }
 
   // Ruedas de tu coche: roce sordo al derrapar y piedrecitas al pisar la grava o la hierba.
-  function Tyres(ctx, dest) {
+  function Tyres(ctx, dest, bankId, gravelId) {
     const nodes = [], loop = d => { const s = ctx.createBufferSource(), b = ctx.createBuffer(1, d.length, RATE); b.copyToChannel(d, 0); s.buffer = b; s.loop = true; s.start(); nodes.push(s); return s; };
     const filt = (type, f, q) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; };
     const vol = () => { const g = ctx.createGain(); g.gain.value = 0; g.connect(dest); return g; };
@@ -142,8 +167,12 @@
       const at = Math.floor(r() * N), f = 350 + r() * r() * 2200, a = 0.15 + r() * r() * 0.85, d = 0.002 + r() * 0.006;
       for (let i = 0; i < d * 6 * RATE; i++) { const t = i / RATE; stones[(at + i) % N] += a * Math.sin(6.2832 * f * t) * Math.exp(-t / d); }
     }
-    const skidF = filt('bandpass', 420, 0.9), skidL = filt('lowpass', 900, 0.5), skid = vol(); loop(white).connect(skidF).connect(skidL).connect(skid);
-    const st = loop(stones), stL = filt('lowpass', 2600, 0.5), gravel = vol(); st.connect(stL).connect(gravel);
+    const skidF = filt('bandpass', 420, 0.9), skidL = filt('lowpass', bankId ? 1700 : 900, 0.5), skid = vol(), rec = bankId && G.SOUND_BANKS && G.SOUND_BANKS[bankId]; let recS = null;
+    if (rec) { recS = ctx.createBufferSource(); recS.buffer = sample(ctx, bankId, rec); recS.loop = true; recS.start(); nodes.push(recS); skidF.type = 'lowpass'; }
+    (recS || loop(white)).connect(skidF).connect(skidL).connect(skid);
+    const recG = gravelId && G.SOUND_BANKS && G.SOUND_BANKS[gravelId]; let st;
+    if (recG) { st = ctx.createBufferSource(); st.buffer = sample(ctx, gravelId, recG); st.loop = true; st.start(); nodes.push(st); } else st = loop(stones);
+    const stL = filt('lowpass', recG ? 3200 : 2600, 0.5), gravel = vol(); st.connect(stL).connect(gravel);
     const rumF = filt('lowpass', 230, 0.7), rum = vol(); loop(white).connect(rumF).connect(rum);
     let slip = 0, off = 0;
     return {
@@ -151,9 +180,9 @@
       update(dt, s) {
         const t = ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.04);
         slip += (s.slip * (1 - s.loose) - slip) * Math.min(1, dt * 9); off += (s.loose - off) * Math.min(1, dt * 14);
-        set(skid.gain, 0.5 * slip * Math.min(1, s.sp * 1.4)); set(skidF.frequency, 330 + 200 * s.sp + 90 * slip);
-        set(gravel.gain, 0.5 * off * Math.min(1, s.sp * 1.6)); set(st.playbackRate, 0.55 + 0.6 * s.sp);
-        set(rum.gain, 0.55 * off * Math.min(1, s.sp * 1.6));
+        set(skid.gain, 0.5 * slip * Math.min(1, s.sp * 1.4)); if (recS) { set(skidF.frequency, 1100 + 700 * slip); set(recS.playbackRate, 0.72 + 0.16 * s.sp); } else set(skidF.frequency, 330 + 200 * s.sp + 90 * slip);
+        set(gravel.gain, (recG ? 0.75 : 0.5) * off * Math.min(1, s.sp * 1.6)); set(st.playbackRate, recG ? 0.75 + 0.35 * s.sp : 0.55 + 0.6 * s.sp);
+        set(rum.gain, (recG ? 0.35 : 0.55) * off * Math.min(1, s.sp * 1.6));
       },
       stop() { const t = ctx.currentTime; for (const g of [skid, gravel, rum]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.04); } nodes.forEach(n => n.stop(t + 0.3)); setTimeout(() => { for (const g of [skid, gravel, rum]) g.disconnect(); }, 500); },
     };
@@ -182,6 +211,8 @@
   let list = null, blip = 0;
   G.Engine = {
     ENGINES, Voice, Tyres,
+    // offroad = parte de la velocidad que conserva fuera de pista (0,5 a 0,92): cuanto menos, más se ahoga
+    bog: offroad => Math.max(0, Math.min(1, (0.95 - offroad) / 0.42)),
     // Pitido de la cuenta atrás, como en las recreativas: tres iguales y el de salida, más agudo y largo
     beep(go) {
       if (!ctx || muted) return;
@@ -192,7 +223,7 @@
     },
     get muted() { return muted; },
     mute(on) { muted = on; try { localStorage.setItem('polvareda.silencio', on ? '1' : '0'); } catch (e) {} setLevel(); },
-    // cars: [{ id, vMax }] en el orden de la carrera; me: cuál es el tuyo
+    // cars: [{ id, vMax, offroad }] en el orden de la carrera; me: cuál es el tuyo
     start(cars, me) { this.stop(); list = { cars, me }; blip = 0; },
     // Cada imagen: st = coches de la carrera; counting: en la salida; quiet: en pausa
     update(dt, st, counting, quiet) {
@@ -208,8 +239,9 @@
         o.acc += ((c.speed - o.sp) / dt - o.acc) * Math.min(1, dt * 10); o.sp = c.speed;
         const dx = c.x - me.x, d = Math.hypot(dx, c.z - me.z);
         // en la salida, acelerones; en carrera el coche va siempre a fondo salvo cuando frena de golpe
-        const gas = counting ? (Math.sin(blip * (own ? 5.2 : 4.1 + i * 0.7) + i * 2) > 0.1 ? 0.75 : 0.05) : c.finished ? 0.35 : o.acc < -9 ? 0.1 : 1;
-        o.v.update(dt, { x: c.speed / list.cars[i].vMax, gas, free: counting, slip: c.drifting ? Math.min(1, (c.drift || 0.5) * 1.3) : 0, vol: c.gone ? 0 : own ? (counting ? 0.5 : 0.8) : 0.42 / (1 + d * d / 120), pan: own ? 0 : Math.max(-0.8, Math.min(0.8, dx / 25)) });
+        const gas = counting ? (Math.sin(blip * (own ? 5.2 : 4.1 + i * 0.7) + i * 2) > 0.1 ? 0.75 : 0.05) : c.finished ? 0.35 : c.off ? 1 : o.acc < -9 ? 0.1 : 1;
+        const bog = c.air || counting ? 0 : this.bog(list.cars[i].offroad) * (c.off ? 1 : c.mud ? 0.5 : 0);
+        o.v.update(dt, { bog, air: c.air, x: c.speed / list.cars[i].vMax, gas, free: counting, slip: c.drifting ? Math.min(1, (c.drift || 0.5) * 1.3) : 0, vol: c.gone ? 0 : own ? (counting ? 0.5 : 0.8) : 0.42 / (1 + d * d / 120), pan: own ? 0 : Math.max(-0.8, Math.min(0.8, dx / 25)) });
       });
     },
     stop() { clear(); list = null; if (prev) { prev.v.stop(); prev = null; } },

@@ -1117,7 +1117,7 @@ function pickBots() {
 }
 
 function startEngines() {
-  window.Engine.start(looks.map((l, i) => ({ id: l.id, vMax: (race.cars[i].p || window.Cars.physics(byId(l.id).stats)).vMax })), race.cars.indexOf(race.me));
+  window.Engine.start(looks.map((l, i) => { const p = race.cars[i].p || window.Cars.physics(byId(l.id).stats); return { id: l.id, vMax: p.vMax, offroad: p.offroad }; }), race.cars.indexOf(race.me));
 }
 function soundUI() {
   const off = window.Engine.muted;
@@ -1707,7 +1707,7 @@ function frame(now) {
     if (finishShown > 0) { finishShown -= dt; if (finishShown <= 0) showResults(); }
     renderCars(dt); updateHud();
   }
-  race.me.air = !!race.T.air[race.me.idx];
+  for (const c of race.cars) c.air = !!race.T.air[c.idx];
   if (!raceOver) window.Engine.update(dt, race.cars, race.state === 'countdown', paused);
   if (!paused) watchQuality(raw);
   updateCamera(paused ? 0 : dt);
