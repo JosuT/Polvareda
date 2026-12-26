@@ -325,8 +325,9 @@
     const r = rng(seed || 1);
     const cars = [];
     const humans = players || 1;
-    // Los humanos salen detrás, como en el juego original: hay que remontar. En online (opts.online) solo hay humanos.
-    const slots = opts.online ? [0, 1, 2, 3] : humans === 1 ? [3, 0, 1, 2] : [2, 3, 0, 1];
+    // Parrilla al azar. Sale de la semilla, así que en online (solo humanos) todos los teléfonos ven la misma.
+    const slots = Array.from({ length: opts.online ? humans : 4 }, (_, i) => i), g = rng((seed || 1) * 7919 + 13);
+    for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(g() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
     const skills = opts.botSkill || [0.965, 0.95, 0.935];
     let b = 0;
     for (let s = 0; s < (opts.online ? humans : 4); s++) {

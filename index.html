@@ -1214,7 +1214,7 @@ function renderResTable() {
 function handleEvents() {
   const fx = world.fx, me = race.me;
   for (const e of race.events) {
-    if (e.t === 'go') showBand('¡YA!', 0.9);
+    if (e.t === 'go') { showBand('¡YA!', 0.9); window.Engine.beep(true); }
     else if (e.t === 'finish' && e.c === me) { showBand('¡Carrera terminada!', 99); finishShown = 2.6; }
     else if (e.t === 'barrel') puff(fx, e.x, e.z, world.theme.smokeOff, 4, 4, 0.8);
     else if (e.t === 'bump') puff(fx, e.x, e.z, 0xffd27a, 3, 6, 0.4);
@@ -1225,7 +1225,7 @@ function handleEvents() {
 function updateCountdown() {
   if (race.state !== 'countdown') return;
   const n = Math.ceil(race.countdown - 0.2), s = n >= 3 ? '3' : n === 2 ? '2' : '1';
-  if (s !== lastCount) { lastCount = s; showBand(s + (s === '3' ? '<small>' + esc(race.T.def.name) + '</small>' : ''), 99); }
+  if (s !== lastCount) { lastCount = s; window.Engine.beep(false); showBand(s + (s === '3' ? '<small>' + esc(race.T.def.name) + '</small>' : ''), 99); }
 }
 const segs = [...document.querySelectorAll('.seg')];
 function updateHud() {
@@ -1707,6 +1707,7 @@ function frame(now) {
     if (finishShown > 0) { finishShown -= dt; if (finishShown <= 0) showResults(); }
     renderCars(dt); updateHud();
   }
+  race.me.air = !!race.T.air[race.me.idx];
   if (!raceOver) window.Engine.update(dt, race.cars, race.state === 'countdown', paused);
   if (!paused) watchQuality(raw);
   updateCamera(paused ? 0 : dt);

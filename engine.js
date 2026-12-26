@@ -25,6 +25,7 @@
     cometa: { fire: even(10), w: [1, 0.72, 0.95, 0.7, 0.98, 0.74, 0.94, 0.71, 0.97, 0.73], idle: 1300, red: 9000, res: [320, 1050, 2600], ring: 0.005, air: 0.18, rasp: 3, whine: 0.6, whineK: 6.7, pop: 0.8, gears: 6 },
     duna: { fire: [0, 0.27, 0.5, 0.77], w: [1, 0.5, 0.95, 0.45], idle: 850, red: 6300, res: [125, 560, 980], ring: 0.011, air: 0.45, rasp: 3, pop: 0.75, gears: 4 },
   };
+  const DEEP = 0.86; // tono general: por debajo de 1, motores más graves
   const RATE = 32000, cache = {};
   function rng(s) { return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
@@ -92,7 +93,7 @@
     }
     function lift() { // se suelta el gas: descarga del turbo y petardeo
       if (!full) return;
-      if (e.turbo && boost > 0.5) burst(2600, 0.28, 0.5 * e.turbo, 1.2);
+      if (e.turbo && boost > 0.5) burst(1700, 0.28, 0.4 * e.turbo, 1);
       if (e.pop && Math.random() < 0.35 + e.pop * 0.6) { pops = 1 + Math.floor(Math.random() * 4 * e.pop); popT = 0.03; }
     }
     return {
@@ -116,25 +117,53 @@
         thr = gas;
         rpm += (want - rpm) * Math.min(1, dt * (s.free ? 7 : 14));
         const load = 0.35 + 0.65 * gas, rel = rpm / e.red, mix = Math.max(0, Math.min(1, (rpm - B.lo * 1.15) / (B.hi * 0.85 - B.lo * 1.15)));
-        set(sa.playbackRate, rpm / B.lo); set(sb.playbackRate, rpm / B.hi);
+        set(sa.playbackRate, rpm * DEEP / B.lo); set(sb.playbackRate, rpm * DEEP / B.hi);
         set(ga.gain, Math.cos(mix * Math.PI / 2)); set(gb.gain, Math.sin(mix * Math.PI / 2));
-        set(lp.frequency, 500 + 6500 * load * (0.25 + 0.75 * rel));
+        set(lp.frequency, 320 + 2300 * load * (0.3 + 0.7 * rel));
         set(out.gain, s.vol * (0.45 + 0.55 * load) * (0.7 + 0.35 * rel), 0.03);
         if (pan) set(pan.pan, s.pan || 0, 0.05);
         boost += ((gas > 0.6 ? rel : 0) - boost) * Math.min(1, dt * (gas > 0.6 ? 2.2 : 9));
-        if (tO) { const f = e.turboHz * (0.35 + 0.65 * boost); set(tO.frequency, f, 0.05); set(tF.frequency, f, 0.05); set(tG.gain, 0.03 * e.turbo * boost * boost, 0.04); }
-        if (wO) { set(wO.frequency, rpm / 60 * e.whineK); set(wG.gain, 0.045 * e.whine * load * rel, 0.04); }
-        if (pops > 0) { popT -= dt; if (popT <= 0) { pops--; popT = 0.05 + Math.random() * 0.09; burst(380 + Math.random() * 500, 0.07, 1.1, 0.7); burst(1900, 0.025, 0.7, 0.6); } }
+        if (tO) { const f = e.turboHz * (0.35 + 0.65 * boost); set(tO.frequency, f, 0.05); set(tF.frequency, f, 0.05); set(tG.gain, 0.018 * e.turbo * boost * boost, 0.04); }
+        if (wO) { set(wO.frequency, rpm / 60 * e.whineK); set(wG.gain, 0.025 * e.whine * load * rel, 0.04); }
+        if (pops > 0) { popT -= dt; if (popT <= 0) { pops--; popT = 0.05 + Math.random() * 0.09; burst(380 + Math.random() * 500, 0.07, 1.1, 0.7); burst(1200, 0.03, 0.5, 0.6); } }
       },
       stop() { const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(0, t, 0.04); nodes.forEach(n => n.stop(t + 0.3)); setTimeout(() => { try { (pan || out).disconnect(); } catch (err) {} }, 500); },
     };
   }
 
+  // Ruedas de tu coche: roce sordo al derrapar y piedrecitas al pisar la grava o la hierba.
+  function Tyres(ctx, dest) {
+    const nodes = [], loop = d => { const s = ctx.createBufferSource(), b = ctx.createBuffer(1, d.length, RATE); b.copyToChannel(d, 0); s.buffer = b; s.loop = true; s.start(); nodes.push(s); return s; };
+    const filt = (type, f, q) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; };
+    const vol = () => { const g = ctx.createGain(); g.gain.value = 0; g.connect(dest); return g; };
+    const r = rng(5), N = RATE * 2, white = new Float32Array(N), stones = new Float32Array(N);
+    for (let i = 0; i < N; i++) white[i] = r() * 2 - 1;
+    for (let k = 0; k < 420; k++) { // golpecitos sueltos de tamaños distintos
+      const at = Math.floor(r() * N), f = 350 + r() * r() * 2200, a = 0.15 + r() * r() * 0.85, d = 0.002 + r() * 0.006;
+      for (let i = 0; i < d * 6 * RATE; i++) { const t = i / RATE; stones[(at + i) % N] += a * Math.sin(6.2832 * f * t) * Math.exp(-t / d); }
+    }
+    const skidF = filt('bandpass', 420, 0.9), skidL = filt('lowpass', 900, 0.5), skid = vol(); loop(white).connect(skidF).connect(skidL).connect(skid);
+    const st = loop(stones), stL = filt('lowpass', 2600, 0.5), gravel = vol(); st.connect(stL).connect(gravel);
+    const rumF = filt('lowpass', 230, 0.7), rum = vol(); loop(white).connect(rumF).connect(rum);
+    let slip = 0, off = 0;
+    return {
+      // s: { slip: 0-1, loose: 0-1 (fuera de pista o barro), sp: velocidad 0-1 }
+      update(dt, s) {
+        const t = ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.04);
+        slip += (s.slip * (1 - s.loose) - slip) * Math.min(1, dt * 9); off += (s.loose - off) * Math.min(1, dt * 14);
+        set(skid.gain, 0.5 * slip * Math.min(1, s.sp * 1.4)); set(skidF.frequency, 330 + 200 * s.sp + 90 * slip);
+        set(gravel.gain, 0.5 * off * Math.min(1, s.sp * 1.6)); set(st.playbackRate, 0.55 + 0.6 * s.sp);
+        set(rum.gain, 0.55 * off * Math.min(1, s.sp * 1.6));
+      },
+      stop() { const t = ctx.currentTime; for (const g of [skid, gravel, rum]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.04); } nodes.forEach(n => n.stop(t + 0.3)); setTimeout(() => { for (const g of [skid, gravel, rum]) g.disconnect(); }, 500); },
+    };
+  }
+
   // ---------- Uso en el juego ----------
-  let ctx = null, master = null, voices = [], prev = null, muted = false, hush = 1;
+  let ctx = null, master = null, voices = [], tyres = null, prev = null, muted = false, hush = 1;
   try { muted = localStorage.getItem('polvareda.silencio') === '1'; } catch (e) {}
   const level = () => muted ? 0 : hush * 1.4;
-  const clear = () => { voices.forEach(v => v.v.stop()); voices = []; };
+  const clear = () => { voices.forEach(v => v.v.stop()); voices = []; if (tyres) { tyres.stop(); tyres = null; } };
   // El navegador solo deja sonar después de que el jugador toque la pantalla
   function unlock() {
     if (!ctx) {
@@ -152,7 +181,15 @@
   const setLevel = () => { if (master) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.04); };
   let list = null, blip = 0;
   G.Engine = {
-    ENGINES, Voice,
+    ENGINES, Voice, Tyres,
+    // Pitido de la cuenta atrás, como en las recreativas: tres iguales y el de salida, más agudo y largo
+    beep(go) {
+      if (!ctx || muted) return;
+      const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime + 0.01, d = go ? 0.6 : 0.18;
+      o.type = 'square'; o.frequency.value = go ? 1046.5 : 523.25; f.type = 'lowpass'; f.frequency.value = 2600;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.2, t + 0.006); g.gain.setValueAtTime(0.2, t + d); g.gain.linearRampToValueAtTime(0, t + d + 0.05);
+      o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + d + 0.08);
+    },
     get muted() { return muted; },
     mute(on) { muted = on; try { localStorage.setItem('polvareda.silencio', on ? '1' : '0'); } catch (e) {} setLevel(); },
     // cars: [{ id, vMax }] en el orden de la carrera; me: cuál es el tuyo
@@ -164,13 +201,15 @@
       if (!voices.length) voices = list.cars.map((c, i) => ({ v: Voice(ctx, c.id, master, i === list.me), sp: 0, acc: 0 }));
       blip += dt;
       const me = st[list.me];
+      if (!tyres) tyres = Tyres(ctx, master);
+      tyres.update(dt, { slip: me.drifting && !me.air ? Math.min(1, 0.35 + (me.drift || 0)) : 0, loose: me.air ? 0 : me.off ? 1 : me.mud ? 0.6 : 0, sp: Math.min(1, me.speed / list.cars[list.me].vMax) });
       voices.forEach((o, i) => {
         const c = st[i], own = i === list.me; if (!c) return;
         o.acc += ((c.speed - o.sp) / dt - o.acc) * Math.min(1, dt * 10); o.sp = c.speed;
         const dx = c.x - me.x, d = Math.hypot(dx, c.z - me.z);
         // en la salida, acelerones; en carrera el coche va siempre a fondo salvo cuando frena de golpe
         const gas = counting ? (Math.sin(blip * (own ? 5.2 : 4.1 + i * 0.7) + i * 2) > 0.1 ? 0.75 : 0.05) : c.finished ? 0.35 : o.acc < -9 ? 0.1 : 1;
-        o.v.update(dt, { x: c.speed / list.cars[i].vMax, gas, free: counting, slip: c.drifting ? Math.min(1, (c.drift || 0.5) * 1.3) : 0, vol: c.gone ? 0 : own ? 0.8 : 0.42 / (1 + d * d / 120), pan: own ? 0 : Math.max(-0.8, Math.min(0.8, dx / 25)) });
+        o.v.update(dt, { x: c.speed / list.cars[i].vMax, gas, free: counting, slip: c.drifting ? Math.min(1, (c.drift || 0.5) * 1.3) : 0, vol: c.gone ? 0 : own ? (counting ? 0.5 : 0.8) : 0.42 / (1 + d * d / 120), pan: own ? 0 : Math.max(-0.8, Math.min(0.8, dx / 25)) });
       });
     },
     stop() { clear(); list = null; if (prev) { prev.v.stop(); prev = null; } },
