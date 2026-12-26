@@ -56,7 +56,7 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 @media(max-width:460px){#bar{flex-wrap:nowrap}#keyTimer{display:none}}
 
 /* Pantallas */
-#fsBtn{width:36px;height:36px;border-radius:50%;background:var(--panel);display:grid;place-items:center;flex:none}
+#sndBtn,#fsBtn{width:36px;height:36px;border-radius:50%;background:var(--panel);display:grid;place-items:center;flex:none}
 @media(orientation:landscape) and (max-height:619px){#pauseBtn{top:12px}}
 .screen{position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);overflow:auto;padding:64px 12px 16px}
 #home{display:grid;grid-template-rows:1fr auto;gap:12px}
@@ -213,6 +213,7 @@ td:last-child{text-align:right}
   <div class="sp"></div>
   <div class="pill" title="Monedas"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffb800"/><circle cx="12" cy="12" r="6" fill="#ffd34d"/><rect x="11" y="8" width="2" height="8" fill="#e08e00"/></svg><span id="coins">0</span></div>
   <div class="pill" title="Llaves"><svg class="ico" viewBox="0 0 24 24"><circle cx="8" cy="12" r="5" fill="none" stroke="#7fd6ff" stroke-width="3"/><path d="M12 11h9v3h-2v3h-3v-3h-4z" fill="#7fd6ff"/></svg><span id="keys">0</span><small id="keyTimer"></small></div>
+  <button id="sndBtn" aria-label="Sonido"></button>
   <button id="fsBtn" class="hidden" aria-label="Pantalla completa"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4"/></svg></button>
 </div>
 
@@ -262,7 +263,7 @@ td:last-child{text-align:right}
     <h2>Pausa</h2>
     <p class="muted">Si sales ahora, la carrera no cuenta.</p>
     <div class="row"><button class="pri" id="resume">Continuar</button></div>
-    <div class="row"><button id="restart">Reiniciar</button><button id="quit">Salir</button></div>
+    <div class="row"><button id="sndPause"></button><button id="restart">Reiniciar</button><button id="quit">Salir</button></div>
   </div>
 </div>
 
@@ -313,6 +314,7 @@ td:last-child{text-align:right}
 <script src="models.js"></script>
 <script src="scenery.js"></script>
 <script src="cars.js"></script>
+<script src="engine.js"></script>
 <script src="editor.js"></script>
 <script>
 {
@@ -1114,6 +1116,17 @@ function pickBots() {
   return bots;
 }
 
+function startEngines() {
+  window.Engine.start(looks.map((l, i) => ({ id: l.id, vMax: (race.cars[i].p || window.Cars.physics(byId(l.id).stats)).vMax })), race.cars.indexOf(race.me));
+}
+function soundUI() {
+  const off = window.Engine.muted;
+  $('sndBtn').innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8v4h3l4 4V4L6 8z" fill="currentColor"/>' + (off ? '<path d="M14 8l4 4m0-4l-4 4"/>' : '<path d="M13.5 7.5a4 4 0 0 1 0 5M16 5a7.5 7.5 0 0 1 0 10"/>') + '</svg>';
+  $('sndBtn').setAttribute('aria-pressed', String(!off)); $('sndPause').textContent = off ? 'Sonido: no' : 'Sonido: sí';
+}
+$('sndBtn').onclick = $('sndPause').onclick = () => { window.Engine.mute(!window.Engine.muted); soundUI(); };
+soundUI();
+
 let testDef = null; // circuito que se está probando desde el creador
 function startRace() {
   const L = LEAGUES[league(save.trophies)];
@@ -1122,7 +1135,7 @@ function startRace() {
   // los rivales corren cerca de tu nivel: un tercio de la diferencia real entre coches
   looks.slice(1).forEach(b => { b.params.vMax = me.params.vMax + (b.params.vMax - me.params.vMax) * 0.35; });
   race = S.newRace(testDef || save.track, 1, (Date.now() & 0xffff) + 1, { params: looks.map(l => l.params), botSkill: [0.965, 0.95, 0.935].map(v => v + L.skill) });
-  race.me = race.cars.find(c => !c.bot); net.racing = false;
+  race.me = race.cars.find(c => !c.bot); net.racing = false; startEngines();
   buildWorld(race, looks);
   vis(['home', 'garage', 'results', 'pause', 'bar', 'chestModal'], false); vis(['hud', 'touch'], true);
   paused = false; finishShown = 0; lastCount = ''; raceOver = false;
@@ -1146,6 +1159,7 @@ $('again').onclick = () => net.racing ? backToLobby() : startRace();
 $('resOk').onclick = () => { if (net.racing) leaveRoom(); goHome(); };
 
 function goHome() {
+  window.Engine.stop();
   if (testDef) { testDef = null; race = null; paused = raceOver = false; vis(['hud', 'touch', 'pause', 'results', 'band'], false); editor.back(); return; }
   race = null; paused = false; raceOver = false;
   vis(['hud', 'touch', 'pause', 'results', 'band', 'garage', 'chestModal'], false); vis(['home', 'bar'], true);
@@ -1174,6 +1188,7 @@ function grantRace(pos, time) {
 }
 
 function showResults() {
+  window.Engine.stop();
   raceOver = true;
   const res = S.results(race), me = race.me;
   const myPos = res.findIndex(r => r.c === me) + 1;
@@ -1384,7 +1399,7 @@ function renderGarage() {
   }
   $('gAct').innerHTML = act;
 }
-$('carList').addEventListener('click', e => { const b = e.target.closest('.ci'); if (!b) return; gSel = b.dataset.id; renderCarList(); renderGarage(); });
+$('carList').addEventListener('click', e => { const b = e.target.closest('.ci'); if (!b) return; gSel = b.dataset.id; renderCarList(); renderGarage(); window.Engine.preview(gSel); });
 $('gParts').addEventListener('click', e => {
   const b = e.target.closest('.up[data-p]'); if (!b || b.disabled) return; const i = +b.dataset.p, car = byId(gSel), own = save.owned[gSel];
   const cost = upCost(car, own.up[i]); if (save.coins < cost || own.up[i] >= UP_MAX) return;
@@ -1587,7 +1602,7 @@ function startOnlineRace(st, ps) {
   const params = looks.map((l, i) => i === idx ? window.Cars.physics(effStats(save.sel)) : null);
   race = S.newRace(trackFor(st.track), st.order.length, st.seed, { online: true, params });
   race.cars.forEach((c, i) => { c.player = i === idx ? 0 : -1; c.remote = i !== idx; c.peer = st.order[i]; });
-  race.me = race.cars[idx];
+  race.me = race.cars[idx]; startEngines();
   net.racing = true; net.sendT = 0; net.fullT = 0; net.granted = false;
   buildWorld(race, looks);
   vis(['home', 'garage', 'results', 'pause', 'bar', 'chestModal', 'online'], false); vis(['hud', 'touch'], true);
@@ -1636,6 +1651,7 @@ function grantOnline(pos) {
   return { out, chest: '', rec, newLeague: '' };
 }
 function backToLobby() {
+  window.Engine.stop();
   race = null; paused = false; raceOver = false;
   if (net.room) net.room.presence({ rs: null }).catch(() => {});
   net.racing = false;
@@ -1677,7 +1693,7 @@ function watchQuality(ms) {
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = now - last, dt = Math.min(0.05, Math.max(0.0005, raw / 1000 || 0)); last = now;
-  if (!race) { renderShow(dt); return; }
+  if (!race) { window.Engine.tick(dt); renderShow(dt); return; }
   if (net.racing && raceOver) {
     const n = steps(dt, now), h = dt / n; for (let i = 0; i < n; i++) S.step(race, h, [{}]);
     netSend(dt); net.resT -= dt; if (net.resT <= 0) { net.resT = 0.5; renderResTable(); }
@@ -1691,6 +1707,7 @@ function frame(now) {
     if (finishShown > 0) { finishShown -= dt; if (finishShown <= 0) showResults(); }
     renderCars(dt); updateHud();
   }
+  if (!raceOver) window.Engine.update(dt, race.cars, race.state === 'countdown', paused);
   if (!paused) watchQuality(raw);
   updateCamera(paused ? 0 : dt);
   renderer.render(scene, camera);
