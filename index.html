@@ -46,6 +46,7 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 .nb.ready{background:var(--acc);box-shadow:0 0 18px var(--acc2)}
 #nl{left:calc(14px + (min(30vw,144px) - 58px) / 2)}#nr{right:calc(14px + (min(30vw,144px) - 58px) / 2)}
 @media (hover:hover) and (pointer:fine){#touch{opacity:.55}}
+@media (max-width:480px){#nitro{transform:translateX(-50%) scale(.8)}}
 
 /* Barra superior de recursos */
 #bar{position:fixed;top:env(safe-area-inset-top,0px);left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);display:flex;gap:8px;padding:10px 12px;align-items:center;flex-wrap:wrap;z-index:5}
@@ -298,7 +299,7 @@ td:last-child{text-align:right}
     <div id="onJoin">
       <div class="field"><input id="nick" maxlength="12" placeholder="Tu nombre" aria-label="Tu nombre"></div>
       <div class="row"><button class="pri" id="mkRoom">Crear sala</button></div>
-      <div class="field"><input id="codeIn" maxlength="4" placeholder="CÓDIGO" aria-label="Código de sala" autocomplete="off"><button id="joinRoom">Unirse</button></div>
+      <div class="field"><input id="codeIn" maxlength="4" placeholder="CÓDIGO" aria-label="Código de sala" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button id="joinRoom">Unirse</button></div>
     </div>
     <div id="onRoom" class="hidden">
       <div>Sala <span id="roomCode"></span></div>
@@ -1539,7 +1540,10 @@ async function enterRoom(code, asHost) {
   catch (e) {
     const c = e && e.code;
     if (c === 'taken' && asHost) return enterRoom(newCode(), true);
-    onStatus(c === 'not_found' ? 'No hay ninguna sala con el código ' + code + '. Revisa el código.' : 'No se pudo entrar en la sala. Inténtalo otra vez.'); return;
+    onStatus(c === 'not_found' ? 'No hay ninguna sala con el código ' + code + '. Revisa el código y que quien la creó siga con el juego abierto.'
+      : c === 'offline' ? 'No se llega a los servidores de salas. Comprueba la conexión a internet.'
+      : c === 'blocked' ? 'La sala ' + code + ' no responde. Quien la creó debe tener el juego abierto y actualizado.'
+      : 'No se pudo entrar en la sala. Inténtalo otra vez.'); return;
   }
   net.code = code; net.host = asHost; net.racing = false; net.map = net.mapCode = null; net.hadHost = asHost; if (asHost) shareMap();
   await net.room.presence(Object.assign(myLook(), { v: 2, host: asHost, since: Date.now(), rs: null, start: null })).catch(() => {});
@@ -1550,7 +1554,7 @@ async function enterRoom(code, asHost) {
     leaveRoom(); onStatus(msg); toast(msg); if (!race) { showRoomUi(); } });
   // si ya hay una carrera en marcha en esta sala, no saltar dentro de ella
   setTimeout(() => { const h = hostPeer(); if (h && h.presence.start && !h.isMe) net.startN = h.presence.start.n; }, 50);
-  onStatus(asHost ? 'Sala creada. Cuando estéis todos, pulsa Empezar.' : 'Dentro. Espera a que el anfitrión empiece.');
+  onStatus(asHost ? (api === window.NetRoom ? 'Sala creada. Cuando estéis todos, pulsa Empezar.' : 'Sala creada. Solo pueden entrar los que juegan dentro de Claude, no desde la web ni la app.') : 'Dentro' + (net.room.via === 'puente' ? ' (por el puente)' : '') + '. Espera a que el anfitrión empiece.');
   showRoomUi();
 }
 async function leaveRoom() {
