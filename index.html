@@ -39,12 +39,12 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 
 /* Controles táctiles */
 #touch{position:fixed;inset:auto env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);height:46%;pointer-events:none}
-.tb{position:absolute;bottom:16px;width:min(20vw,96px);height:min(20vw,96px);border-radius:18px;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);pointer-events:auto;display:grid;place-items:center;font-size:34px;font-weight:800;touch-action:none}
+.tb{position:absolute;bottom:16px;width:min(30vw,144px);height:min(23vw,110px);border-radius:18px;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);pointer-events:auto;display:grid;place-items:center;font-size:34px;font-weight:800;touch-action:none}
 .tb.on{background:rgba(255,255,255,.42)}
 #bl{left:14px}#br{right:14px}
-.nb{position:absolute;bottom:calc(min(20vw,96px) + 26px);width:58px;height:58px;border-radius:50%;background:rgba(255,106,26,.25);border:2px solid rgba(255,184,0,.6);pointer-events:auto;font-weight:800;font-size:22px;touch-action:none}
+.nb{position:absolute;bottom:calc(min(23vw,110px) + 26px);width:58px;height:58px;border-radius:50%;background:rgba(255,106,26,.25);border:2px solid rgba(255,184,0,.6);pointer-events:auto;font-weight:800;font-size:22px;touch-action:none}
 .nb.ready{background:var(--acc);box-shadow:0 0 18px var(--acc2)}
-#nl{left:calc(14px + (min(20vw,96px) - 58px) / 2)}#nr{right:calc(14px + (min(20vw,96px) - 58px) / 2)}
+#nl{left:calc(14px + (min(30vw,144px) - 58px) / 2)}#nr{right:calc(14px + (min(30vw,144px) - 58px) / 2)}
 @media (hover:hover) and (pointer:fine){#touch{opacity:.55}}
 
 /* Barra superior de recursos */
