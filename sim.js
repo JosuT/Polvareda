@@ -519,9 +519,11 @@
   }
 
   // ---------- Coches de otros teléfonos ----------
-  // Cada posición llega con la hora del teléfono que la manda. Se guardan las últimas y el coche se dibuja
-  // un instante por detrás, pasando por todas ellas: así los retrasos desiguales de la red no se ven como tirones.
-  // e = { t, x, z, h, vx, vz, idx, steer, fl }; now = hora local en segundos
+  // Todos los teléfonos comparten el reloj de la carrera (race.clock) y cada posición llega con la hora en que era
+  // cierta. El coche se dibuja donde debe estar AHORA: se prolonga su última trayectoria lo que ha tardado en llegar,
+  // para que las dos pantallas muestren lo mismo. Las correcciones se reparten en unas décimas para que no se vean saltos.
+  // e = { t, x, z, h, vx, vz, idx, lap, steer, fl }; now = hora de la carrera en segundos
+  const SPRING = 8, AHEAD = 0.25; // lo máximo que se adelanta una trayectoria; con más retraso el coche va algo por detrás
   function netPush(race, c, e, now) {
     const b = c.buf || (c.buf = []), prev = b[b.length - 1];
     if (prev && e.t <= prev.t && prev.t - e.t < 5) return; // llegó tarde: ya hay una más nueva
@@ -529,14 +531,27 @@
     const lag = now - e.t;
     c.heard = now;
     if (c.lag === undefined) { c.lag = lag; c.jit = 0.03; c.gap = 0.05; c.play = undefined; }
-    else { c.gap += (Math.min(0.3, e.t - prev.t) - c.gap) * 0.1; c.lag = Math.min(c.lag + 0.0004, lag); c.jit = Math.max(lag - c.lag, c.jit * 0.985); }
+    else { c.gap += (Math.min(0.3, e.t - prev.t) - c.gap) * 0.1; c.lag = Math.min(c.lag + 0.0004, lag); c.jit = Math.max(Math.min(0.3, lag - c.lag), c.jit * 0.96); }
     const before = c.play === undefined || !b.length ? null : netAt(race, b, c.play);
     b.push(e); if (b.length > 40) b.shift();
-    if (before) { const after = netAt(race, b, c.play); c.ex = (c.ex || 0) + before.x - after.x; c.ez = (c.ez || 0) + before.z - after.z; c.eh = (c.eh || 0) + angDiff(before.h, after.h); }
+    if (before) { const after = netAt(race, b, c.play); c.ex = (c.ex || 0) + before.x - after.x; c.ez = (c.ez || 0) + before.z - after.z; c.eh = (c.eh || 0) + angDiff(before.h, after.h);
+      c.evx = (c.evx || 0) + before.vx - after.vx; c.evz = (c.evz || 0) + before.vz - after.vz; }
+  }
+  // Prolonga la última posición k segundos, siguiendo la curva y la aceleración que llevaba
+  function ahead(race, b, k) {
+    const q = b[b.length - 1], sp = Math.hypot(q.vx, q.vz); let w = 0, wh = 0, ac = 0;
+    let i = b.length - 2; while (i > 0 && q.t - b[i].t < 0.06) i--;
+    if (i >= 0 && q.t - b[i].t < 0.4 && !race.T.air[q.idx]) {
+      const p = b[i], T = q.t - p.t, ps = Math.hypot(p.vx, p.vz), lim = (v, m) => Math.max(-m, Math.min(m, v));
+      wh = lim(angDiff(q.h, p.h) / T, 4); ac = lim((sp - ps) / T, 25);
+      if (sp > 3 && ps > 3) w = lim(angDiff(Math.atan2(q.vz, q.vx), Math.atan2(p.vz, p.vx)) / T, 4);
+    }
+    const va = Math.atan2(q.vz, q.vx) + w * k / 2, d = Math.max(0, sp + ac * k / 2) * k, v2 = Math.max(0, sp + ac * k), v = va + w * k / 2;
+    return { x: q.x + Math.cos(va) * d, z: q.z + Math.sin(va) * d, h: q.h + wh * k, vx: Math.cos(v) * v2, vz: Math.sin(v) * v2, idx: q.idx, steer: q.steer, fl: q.fl };
   }
   function netAt(race, b, t) {
     const last = b[b.length - 1];
-    if (t >= last.t || b.length < 2) { const k = Math.max(0, Math.min(0.25, t - last.t)); return { x: last.x + last.vx * k, z: last.z + last.vz * k, h: last.h, vx: last.vx, vz: last.vz, idx: last.idx, steer: last.steer, fl: last.fl }; }
+    if (t >= last.t || b.length < 2) return ahead(race, b, Math.max(0, Math.min(AHEAD + 0.1, t - last.t)));
     let i = b.length - 2; while (i > 0 && b[i].t > t) i--;
     const p = b[i], q = b[i + 1], T = q.t - p.t, u = Math.max(0, (t - p.t) / T), u2 = u * u, u3 = u2 * u;
     const N = race.T.N, w = (a, va, d, vd) => T > 0.6 ? a + (d - a) * u : (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * T * va + (3 * u2 - 2 * u3) * d + (u3 - u2) * T * vd;
@@ -547,13 +562,20 @@
   function remoteStep(race, c, dt) {
     if (!c.buf || !c.buf.length) return;
     if (race.clock - c.heard > 6) c.gone = true; // seis segundos sin noticias: se ha ido
-    const want = race.clock - c.lag - Math.max(0.04, Math.min(0.25, c.gap + c.jit));
+    const want = race.clock - Math.max(0, Math.min(0.2, c.lag + c.gap + c.jit - AHEAD));
     if (c.play === undefined || Math.abs(want - c.play) > 0.6) c.play = want;
     else c.play += dt * (1 + Math.max(-0.12, Math.min(0.12, (want - c.play) * 1.5))); // ajusta el reloj poco a poco
-    const s = netAt(race, c.buf, c.play), k = Math.exp(-dt * 7);
-    if (Math.hypot(c.ex || 0, c.ez || 0) > 10) c.ex = c.ez = c.eh = 0;
-    c.ex = (c.ex || 0) * k; c.ez = (c.ez || 0) * k; c.eh = (c.eh || 0) * k;
-    c.x = s.x + c.ex; c.z = s.z + c.ez; c.h = s.h + c.eh; c.vx = s.vx; c.vz = s.vz; c.idx = s.idx; c.steer = s.steer;
+    const T = race.T, last = c.buf[c.buf.length - 1], s = netAt(race, c.buf, c.play), k = Math.exp(-dt * 9);
+    // la corrección se absorbe como un muelle amortiguado: ni la posición ni la velocidad dan saltos
+    const W = SPRING, g = Math.exp(-W * dt), soft = (x, v) => { const q = (v + W * x) * dt; return [(x + q) * g, (v - W * q) * g]; };
+    if (Math.hypot(c.ex || 0, c.ez || 0) > 10) c.ex = c.ez = c.eh = c.evx = c.evz = 0;
+    [c.ex, c.evx] = soft(c.ex || 0, c.evx || 0); [c.ez, c.evz] = soft(c.ez || 0, c.evz || 0); c.eh = (c.eh || 0) * k;
+    c.x = s.x + c.ex; c.z = s.z + c.ez; c.h = s.h + c.eh; c.vx = s.vx; c.vz = s.vz; c.steer = s.steer;
+    // al prolongar la trayectoria no se sale de los muros
+    const n = nearest(T, c.x, c.z, s.idx), lim = n.lat > 0 ? T.limP[n.i] : T.limM[n.i], over = Math.abs(n.lat) - lim;
+    c.idx = n.i; if (over > 0) { const g = Math.sign(n.lat) * over; c.x -= T.nx[n.i] * g; c.z -= T.nz[n.i] * g; }
+    // la vuelta cambia al pasar por meta aunque el aviso del otro teléfono aún no haya llegado
+    if (last.lap !== undefined) c.lap = last.lap + (last.idx > T.N * 0.7 && c.idx < T.N * 0.3 ? 1 : last.idx < T.N * 0.3 && c.idx > T.N * 0.7 ? -1 : 0);
     c.nitroT = s.fl & 1 ? 1 : 0; c.drifting = !!(s.fl & 2); c.off = !!(s.fl & 4);
     c.speed = Math.hypot(c.vx, c.vz);
   }

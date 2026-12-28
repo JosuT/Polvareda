@@ -107,18 +107,24 @@
       const fromGuest = (id, m) => {
         if (m.t === 's') { const s = { t: 's', id, rs: m.rs }; relay(s, id); if (fastCb) fastCb(id, m.rs); }
         else if (m.t === 'p' && m.pr && typeof m.pr === 'object') { all = Object.assign({}, all, { [id]: Object.freeze(m.pr) }); notify(); broadcast(); }
+        else if (m.t === 'c') { const l = conns.get(id); if (l) l.send({ t: 'c', a: m.a, b: Date.now() }); }
         else if (m.t === 'bye') drop(id);
       };
 
       // ---- Invitado
+      // Reloj común: se pregunta la hora al centro y vale la respuesta que menos ha tardado
+      const clk = [];
+      const askTime = () => { if (toHost) toHost.send({ t: 'c', a: Date.now() }); };
+      const clockOff = () => clk.length ? clk.reduce((a, b) => b.rtt < a.rtt ? b : a).off : 0;
       const fromHost = (l, m) => {
         if (l !== toHost) return; l.seen = Date.now();
         if (m.t === 's') { if (fastCb && m.id !== myId) fastCb(m.id, m.rs); }
         else if (m.t === 'all' && m.all && typeof m.all === 'object') { const o = {}; for (const k in m.all) if (k !== myId) o[k] = Object.freeze(m.all[k]); o[myId] = Object.freeze(Object.assign({}, mine)); all = o; notify(); }
+        else if (m.t === 'c' && Number.isFinite(m.a) && Number.isFinite(m.b)) { const now = Date.now(), rtt = now - m.a; if (rtt >= 0 && rtt < 5000) { clk.push({ rtt, off: m.b + rtt / 2 - now }); if (clk.length > 20) clk.shift(); } }
         else if (m.t === 'bye') hostLeft();
       };
       const hostLeft = () => { if (closed) return; if (!settled) return no('not_found'); stop(); fail('host_left', 'El anfitrión ha cerrado la sala'); };
-      const link = l => { toHost = l; clearTimeout(giveUp); api.via = l.via; l.send({ t: 'p', pr: mine }); ok(); notify(); };
+      const link = l => { toHost = l; clearTimeout(giveUp); api.via = l.via; l.send({ t: 'p', pr: mine }); ok(); notify(); clk.length = 0; for (let i = 0; i < 8; i++) setTimeout(askTime, 100 + i * 250); };
       let giveUp = 0, noPeer = false, server = false, asking = 0;
       const openBridges = () => { if (!bridges.length && !closed) bridges = BRIDGES.map(u => { const b = bridge(u, [hub ? TH : TC(myId)], (tp, m) => onBridge(b, m), () => { if (hub) hubUp(); else { server = true; if (asking) ask(); } }); return b; }); };
       const ask = () => { asking = asking || 1; bridges.forEach(b => b.pub(TH, { t: 'hi', id: myId })); };
@@ -172,6 +178,7 @@
       const beat = setInterval(() => {
         const now = Date.now(); n++;
         if (asking && !toHost) ask();
+        if (!hub) askTime();
         if (n % 3) return;
         if (peer && !closed && (hub || !toHost)) { if (peer.destroyed) startPeer(); else if (peer.disconnected) try { peer.reconnect(); } catch (e) {} }
         if (hub) conns.forEach((l, id) => { if (l.b) { if (now - l.seen > SILENCE) drop(id, l); else l.send({ t: 'k' }); } });
@@ -187,6 +194,8 @@
         },
         // Posición en carrera: mensaje pequeño y directo. Si la conexión va atascada se salta y ya irá la siguiente.
         fast: rs => { const m = { t: 's', id: myId, rs }; if (hub) relay(m, null); else if (toHost) toHost.fast(m); },
+        // Hora del centro en milisegundos: la misma en todos los teléfonos de la sala
+        now: () => Date.now() + (hub ? 0 : clockOff()), synced: () => hub || clk.length > 2,
         onFast: f => { fastCb = f; },
         peers: () => snap,
         onPeers: (f, onErr) => { subs.add(f); if (onErr) errs.add(onErr); notify(); return () => { subs.delete(f); if (onErr) errs.delete(onErr); }; },
