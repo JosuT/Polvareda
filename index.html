@@ -608,22 +608,22 @@ function containers(items, group) {
   items.forEach(([px, pz, y, a, l, col], i) => { d.position.set(px, y + 1.3, pz); d.rotation.set(0, a, 0); d.scale.set(l, 1, 1); d.updateMatrix(); mesh.setMatrixAt(i, d.matrix); mesh.setColorAt(i, new THREE.Color(col)); });
   mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
 }
-// Montón de contenedores que se sube por rampas de chapa, y el de aterrizaje
+// Montón de contenedores que se sube por rampas de chapa, y el de aterrizaje. Todo del ancho justo de la calzada
 function containerPile(T, group) {
   for (const [a, b] of T.piles) onePile(T, group, a, b);
 }
 function onePile(T, group, a, b) {
   const items = [], C = 2.6, mod = i => ((i % T.N) + T.N) % T.N; let n = 0;
-  const row = (i, lev) => { i = mod(i); const ang = -Math.atan2(T.nz[i], T.nx[i]); for (const s of [-1, 1]) for (let k = 0; k < lev; k++) items.push([T.x[i] + T.nx[i] * s * 6.05, T.z[i] + T.nz[i] * s * 6.05, k * C - 0.03, ang, 12, BOX_COLORS[(n++ * 3 + k) % 4]]); };
+  const row = (i, lev) => { i = mod(i); const ang = -Math.atan2(T.nz[i], T.nx[i]); for (let k = 0; k < lev; k++) items.push([T.x[i], T.z[i], k * C - 0.03, ang, 2 * T.half, BOX_COLORS[(n++ * 3 + k) % 4]]); };
   for (let k = 0; k < 7; k++) row(Math.round(a - 1.2 - k * 2.5), k < 2 ? 2 : 1);
   for (let k = 0; k < 2; k++) row(Math.round(b + 1.3 + k * 2.5), 1);
   containers(items, group);
   // rampas
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
-  x.fillStyle = '#8f969c'; x.fillRect(0, 0, 256, 128); x.fillStyle = 'rgba(255,255,255,.16)'; for (let i = 0; i < 32; i++) for (let j = 0; j < 16; j++) x.fillRect(i * 8 + (j % 2) * 4, j * 8, 4, 2);
-  for (const u of [0, 244]) for (let j = 0; j < 8; j++) { x.fillStyle = j % 2 ? '#17181b' : '#f2b21b'; x.fillRect(u, j * 16, 12, 16); }
-  x.strokeStyle = '#f2b21b'; x.lineWidth = 9; for (const u of [80, 128, 176]) { x.beginPath(); x.moveTo(u - 15, 78); x.lineTo(u, 48); x.lineTo(u + 15, 78); x.stroke(); }
-  const top = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) }), side = new THREE.MeshLambertMaterial({ color: 0x565c62, side: THREE.DoubleSide }), H = 12.05;
+  const c = document.createElement('canvas'); c.width = 144; c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#8f969c'; x.fillRect(0, 0, 144, 128); x.fillStyle = 'rgba(255,255,255,.16)'; for (let i = 0; i < 18; i++) for (let j = 0; j < 16; j++) x.fillRect(i * 8 + (j % 2) * 4, j * 8, 4, 2);
+  for (const u of [0, 134]) for (let j = 0; j < 8; j++) { x.fillStyle = j % 2 ? '#17181b' : '#f2b21b'; x.fillRect(u, j * 16, 10, 16); }
+  x.strokeStyle = '#f2b21b'; x.lineWidth = 9; for (const u of [48, 96]) { x.beginPath(); x.moveTo(u - 15, 78); x.lineTo(u, 48); x.lineTo(u + 15, 78); x.stroke(); }
+  const top = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) }), side = new THREE.MeshLambertMaterial({ color: 0x565c62, side: THREE.DoubleSide }), H = T.half;
   for (const [i, j, base] of [[a - 27, a - 18, 0], [a - 13, a - 5, C], [b + 6, b + 14, 0]].map(q => [mod(q[0]), mod(q[1]), q[2]])) {
     const P = (k, s, y) => [T.x[k] + T.nx[k] * s * H, y, T.z[k] + T.nz[k] * s * H], yi = T.y[i], yj = T.y[j], g = new THREE.BufferGeometry();
     const flip = yj < yi, uv = flip ? [0, 0, 1, 0, 0, 1, 1, 1] : [0, 0, 1, 0, 0, 1, 1, 1];
@@ -643,6 +643,11 @@ function tankMesh(R) {
     for (let i = 0; i < 16; i++) { const t = i / 16 * 2.4, b = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.6), rim); b.position.set(Math.cos(t) * (R + 0.5), 0.5 + i / 16 * hh, Math.sin(t) * (R + 0.5)); b.rotation.y = -t; g.add(b); } // escalera
     return g;
 }
+// Cono de obra, pequeño: base cuadrada, cuerpo naranja y banda blanca. El origen está en el suelo
+function coneMesh() {
+  const g = new THREE.Group(), or = lambert(0xff5a12, true), wh = lambert(0xf6f6f2, true), add = (geo, m, y) => { const q = new THREE.Mesh(geo, m); q.position.y = y; q.castShadow = true; g.add(q); };
+  add(new THREE.BoxGeometry(0.72, 0.09, 0.72), or, 0.045); add(new THREE.CylinderGeometry(0.06, 0.27, 0.86, 12), or, 0.52); add(new THREE.CylinderGeometry(0.135, 0.2, 0.24, 12), wh, 0.56); return g;
+}
 // Decorado colocado a mano en el creador: items = [{ k, x, z, a, s, c }] (tipos en editor.js); sea: línea del mar o null
 function decoMeshes(items, sea, group, name, barrels) {
   const K = window.PolvMaps.K, by = {}, boxes = [], stands = [], tops = [], tyres = [], d = new THREE.Object3D(), M = window.SceneryModels || {};
@@ -655,6 +660,7 @@ function decoMeshes(items, sea, group, name, barrels) {
     else if (k === 'boxes') for (const v of [-1.25, 1.25]) for (let q = 0; q < 2; q++) boxes.push([x + sa * v, z + ca * v, q * 2.6, a, s, BOX_COLORS[(c + (v > 0 ? 3 : 0) + q * 5) % 8]]);
     else if (k === 'tyres') { const n = Math.max(1, Math.round(s / 1.42)); for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 1.42; tyres.push([x + ca * u, z - sa * u, i]); } }
     else if (k === 'barrel') { if (barrels) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.2, 9), lambert(0xff6a1a, true)); b.position.set(x, 0.6, z); group.add(b); } }
+    else if (k === 'cone') { if (barrels) { const b = coneMesh(); b.position.set(x, 0, z); group.add(b); } } // en carrera los pone objectMeshes
     else if (k === 'tank') { const g = tankMesh(s / 2); g.position.set(x, 0, z); g.rotation.y = a; group.add(g); }
     else if (k === 'ad') {
       ads[c] = ads[c] || hoarding([(name || 'POLVAREDA').toUpperCase(), 'POLVAREDA', 'DERRAPE'][c], ['#17408b', '#ff6a1a', '#f5c518'][c], c === 2 ? '#111' : '#fff');
@@ -971,7 +977,8 @@ function objectMeshes(T, group) {
   for (const o of T.objects) {
     if (o.type === 'block') continue; // los dibuja portScenery
     const m = new THREE.Group();
-    if (o.type === 'barrel') { const c = new THREE.Mesh(bg, bm); c.castShadow = true; m.add(c); const b1 = new THREE.Mesh(bandG, band); b1.position.y = 0.25; m.add(b1); m.position.y = 0.6; }
+    if (o.type === 'cone') { m.add(coneMesh()); m.position.y = o.base; }
+    else if (o.type === 'barrel') { const c = new THREE.Mesh(bg, bm); c.castShadow = true; m.add(c); const b1 = new THREE.Mesh(bandG, band); b1.position.y = 0.25; m.add(b1); m.position.y = 0.6; }
     else for (let k = 0; k < 3; k++) { const t = new THREE.Mesh(tyreG, tc[(k + (o.x > 0 ? 1 : 0)) % 3]); t.position.y = 0.21 + k * 0.42; t.castShadow = true; m.add(t); }
     m.position.x = o.x; m.position.z = o.z; o.mesh = m; group.add(m);
   }
@@ -1226,6 +1233,7 @@ function handleEvents() {
   for (const e of race.events) {
     if (e.t === 'go') { showBand('¡YA!', 0.9); window.Engine.beep(true); }
     else if (e.t === 'finish' && e.c === me) { showBand('¡Carrera terminada!', 99); finishShown = 2.6; }
+    else if (e.t === 'cone') puff(fx, e.x, e.z, world.theme.smokeOff, 1, 3, 0.4);
     else if (e.t === 'barrel') puff(fx, e.x, e.z, world.theme.smokeOff, 4, 4, 0.8);
     else if (e.t === 'bump') puff(fx, e.x, e.z, 0xffd27a, 3, 6, 0.4);
     else if (e.t === 'tyres') { puff(fx, e.x, e.z, 0x9a9aa4, 5, 5, 0.7); if (Math.hypot(me.x - e.x, me.z - e.z) < 4) world.shake = 0.25; }
@@ -1261,7 +1269,9 @@ function renderCars(dt) {
       if (mark && c.drifting && !c.off) for (const s of [-0.8, 0.8]) skidMark(fx, bx - Math.sin(c.h) * s, bz + Math.cos(c.h) * s, c.h);
     }
   });
-  for (const o of race.T.objects) if (!o.fixed) { o.mesh.position.set(o.x, 0.6, o.z); o.mesh.rotation.y = o.rot || 0; }
+  for (const o of race.T.objects) if (o.type === 'cone') { // tumbado, gira sobre su centro y apoya de lado
+    const l = Math.abs(Math.sin(o.roll)); o.mesh.position.set(o.x, o.base + o.y + 0.3 * l + (Math.cos(o.roll) < 0 ? 0.95 * -Math.cos(o.roll) : 0), o.z); o.mesh.rotation.order = 'YXZ'; o.mesh.rotation.set(o.roll, o.rot || 0, 0);
+  } else if (!o.fixed) { o.mesh.position.set(o.x, 0.6, o.z); o.mesh.rotation.y = o.rot || 0; }
   updateFx(fx, dt);
 }
 // Decorado: cada conjunto (árboles, rocas, contenedores…) se dibuja de una vez, incluso lo que no se ve.
@@ -1537,7 +1547,7 @@ function peersIn() {
 }
 function hostPeer() { const ps = peersIn(); return ps.find(p => p.presence.host) || null; }
 // Versión del online: con reloj común (3). Los teléfonos con otra versión no pueden correr juntos.
-const NET_V = 4, START_LEAD = 5500;
+const NET_V = 5, START_LEAD = 5500;
 async function enterRoom(code, asHost) {
   const api = await roomApi(); if (!api) { onStatus(NO_ONLINE); return; }
   const nick = $('nick').value.trim().slice(0, 12); if (nick) { save.nick = nick; persist(); }

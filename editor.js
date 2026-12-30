@@ -12,6 +12,7 @@
     adobe: ['Casa de adobe', 'desierto', 11, 7, 20, 1, 0.88], tower: ['Depósito alto', 'desierto', 9, 6, 18, 0.36, 0.36], tanker: ['Camión cisterna', 'desierto', 8, 6, 14, 0.25, 1],
     box: ['Contenedor', 'puerto', 12, 6, 14, 1, 0.21, 8], boxes: ['Pila de contenedores', 'puerto', 12, 6, 14, 1, 0.42, 8], tank: ['Depósito redondo', 'puerto', 14, 6, 26, 1, 1], gantry: ['Grúa de carga', 'puerto', 25, 14, 40, 0.34, 1],
     ship: ['Barco de carga', 'puerto', 70, 30, 100, 0.26, 1], tug: ['Remolcador', 'puerto', 9, 6, 18, 0.74, 1], forklift: ['Carretilla', 'puerto', 3.4, 2.5, 6, 0.4, 1], warehouse: ['Nave', 'puerto', 26, 14, 44, 1, 0.73],
+    cone: ['Cono (se mueve)', 'carreras', 0.9, 0.9, 0.9, 1, 1],
   };
   const KINDS = Object.keys(K), THEME_IDS = ['meadow', 'circuit', 'dunes', 'port', 'desert'];
   const THEME_NAMES = { meadow: 'Campo', circuit: 'Carreras', dunes: 'Desierto', port: 'Puerto', desert: 'Cañón' };
@@ -73,12 +74,13 @@
   // mapa -> definición de pista que entiende sim.js
   const BOAT = { ship: 1, tug: 1 };
   function toDef(m, S) {
-    const def = { id: 'mio-' + m.id, name: m.name, theme: m.theme, w: 13, scale: 1, laps: m.laps, seed: 7, custom: true, clean: true, kerbs: m.theme === 'circuit' || m.theme === 'dunes', autoBridges: true, pts: m.pts, mudAt: m.mud, jumpAt: m.jumps, deco: m.deco, blocks: [], barrels: [], corners: m.pieces ? m.ang || [] : [] };
+    const def = { id: 'mio-' + m.id, name: m.name, theme: m.theme, w: 13, scale: 1, laps: m.laps, seed: 7, custom: true, clean: true, kerbs: m.theme === 'circuit' || m.theme === 'dunes', autoBridges: true, pts: m.pts, mudAt: m.mud, jumpAt: m.jumps, deco: m.deco, blocks: [], barrels: [], cones: m.deco.filter(o => o.k === 'cone').map(o => [o.x, o.z]), corners: m.pieces ? m.ang || [] : [] };
     if (!m.pieces && m.pts.some(p => p[2])) Object.assign(def, sharpPath(m.pts));
     if (m.sea) { const z = seaLine(m); def.water = [[-900, z], [900, z]]; }
     if (S && m.deco.length) { // solo chocan los elementos que pisan la pista o el arcén
-      const T = S.buildTrack(Object.assign({}, def, { blocks: [], barrels: [], deco: [] }));
+      const T = S.buildTrack(Object.assign({}, def, { blocks: [], barrels: [], cones: [], deco: [] }));
       for (const o of m.deco) {
+        if (o.k === 'cone') continue;
         if (BOAT[o.k] && m.sea && o.z < seaLine(m)) continue;
         const l = o.s * K[o.k][5], w = o.k === 'box' ? 2.44 : o.k === 'boxes' ? 4.9 : o.k === 'tyres' ? 1.4 : o.s * K[o.k][6], n = S.nearest(T, o.x, o.z, -1);
         if (n.d > S.wallAt(T, n) + Math.hypot(l, w) / 2) continue;
@@ -317,6 +319,10 @@
         if (m.theme === 'circuit' || m.theme === 'dunes') for (const sd of [1, -1]) for (const [a, b] of runs(i => T.kerb[i] === sd)) { path(a, b, i => sd * ((sd > 0 ? T.roadP : T.roadM)[i] + 0.7)); g.lineWidth = 1.6 * s; g.strokeStyle = '#f4f4f4'; g.stroke(); g.setLineDash([2 * s, 2 * s]); g.strokeStyle = '#d8202a'; g.stroke(); g.setLineDash([]); }
         for (const [a, b] of runs(i => T.over[i])) road(a - 3, b + 3);
         for (const [a, b] of runs(i => T.air[i])) { path(a, b); g.lineWidth = 23.6 * s; g.strokeStyle = hex(th.ground); g.stroke(); g.lineWidth = 13 * s; g.strokeStyle = 'rgba(255,184,0,.35)'; g.stroke(); }
+        if (T.piles.length) { // montón de contenedores: solo el ancho de la calzada, sin arcén
+          for (const [a, b] of runs(i => T.stack[i] || T.air[i])) { path(a, b); g.lineWidth = 23.8 * s; g.strokeStyle = hex(th.floor || th.ground); g.stroke(); }
+          for (const [k, c] of [[1, '#8f969c'], [2, '#1f63c4']]) for (const [a, b] of runs(i => T.stack[i] === k)) { path(a, b); g.lineWidth = 13 * s; g.strokeStyle = c; g.stroke(); }
+        }
         for (const [x, z] of m.jumps) { const i = S.nearest(T, x, z, -1).i; for (const d of [-20, -16, -12]) { const k = (i + d + T.N) % T.N; chevron(T.x[k], T.z[k], T.tx[k], T.tz[k], '#ffb800', 4); } }
         for (const [a, b] of runs(i => info.bad[i])) { path(a, b); g.lineWidth = 5 * s; g.strokeStyle = 'rgba(255,40,40,.75)'; g.stroke(); }
         // salida y sentido

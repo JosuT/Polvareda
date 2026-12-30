@@ -173,13 +173,17 @@
   // Contenedores fijos junto a la pista o metidos en ella. lo/hi: por dónde puede pasar la IA (posición lateral)
   function fixedBlocks(T) {
     T.lo = new Float32Array(T.N).fill(-T.half); T.hi = new Float32Array(T.N).fill(T.half);
+    for (const [a, b] of T.piles) for (let i = a - 30; i <= b + 14; i++) { const j = (i + 2 * T.N) % T.N; T.hi[j] = T.half - 2.6; T.lo[j] = 2.6 - T.half; }
     return (T.def.blocks || []).map(([bx, bz, rot, l = 8, w = 5]) => {
       const o = { type: 'block', x: bx * T.def.scale, z: bz * T.def.scale, rot, l, w, r: 0, fixed: true }, n = nearest(T, o.x, o.z, -1);
       const a = rot - Math.atan2(T.tz[n.i], T.tx[n.i]), ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a)), along = Math.round(ca * l / 2 + sa * w / 2), across = sa * l / 2 + ca * w / 2;
       o.seal = T.wall - CFG.carR - (Math.abs(n.lat) + across + CFG.carR) < 0.6; // entre él y el muro no cabe un coche
       for (let d = -along - 8; d <= along + 5; d++) { const j = (n.i + d + 2 * T.N) % T.N; if (n.lat > 0) T.hi[j] = Math.min(T.hi[j], n.lat - across - 2.1); else T.lo[j] = Math.max(T.lo[j], n.lat + across + 2.1); }
       return o;
-    }).concat((T.def.barrels || []).map(([x, z]) => ({ type: 'barrel', x, z, r: 0.6, vx: 0, vz: 0, spin: 0, tilt: 0, fixed: false })));
+    }).concat((T.def.barrels || []).map(([x, z]) => ({ type: 'barrel', x, z, r: 0.6, vx: 0, vz: 0, spin: 0, tilt: 0, fixed: false }))).concat((T.def.cones || []).map(([x, z]) => {
+      const n = nearest(T, x, z, -1); // y: altura sobre el suelo (base); roll: cuánto está tumbado
+      return { type: 'cone', x, z, r: 0.32, vx: 0, vz: 0, vy: 0, y: 0, base: n.d < wallAt(T, n) && !T.air[n.i] ? T.y[n.i] : 0, roll: 0, spin: 0, tilt: 0, fixed: false };
+    }));
   }
   // Choque de un coche (círculo) con un contenedor (caja girada)
   function hitBlock(race, c, o) {
@@ -231,6 +235,9 @@
       for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); y[m(i)] = 2 * C - C * t + 9 * t * (1 - t); air[m(i)] = 1; T.landAt[m(i)] = m(b); }
       for (let d = 0; d <= 14; d++) put(b + d, d < 6 ? C : C * (14 - d) / 8, d < 6 ? 2 : 1);
       T.piles.push([a, b]);
+      // el montón es justo del ancho de la calzada: el muro se estrecha hasta él y se vuelve a abrir después
+      const W = T.half + 0.3, open = Math.ceil((T.wall - W) / 0.2), A = a - 27, B = b + 14;
+      for (let i = A - open; i <= B + open; i++) { const j = m(i), w = W + 0.2 * Math.max(0, A - i, i - B); for (const [wl, lm] of [[T.wallP, T.limP], [T.wallM, T.limM]]) { wl[j] = Math.min(wl[j], w); lm[j] = Math.min(lm[j], w - CFG.carR); } }
     };
     if (def.jump) ramp(at[def.jump.from], at[def.jump.to], def.jump.land && at[def.jump.land]);
     if (def.stack) pile(at[def.stack.from], at[def.stack.to]);
@@ -459,8 +466,8 @@
     for (const o of race.T.objects) {
       for (const c of cars) {
         if (o.type === 'block') { if (!c.remote && c.y < 2) hitBlock(race, c, o); continue; }
-        let dx = o.x - c.x, dz = o.z - c.z; const d = Math.hypot(dx, dz), m = R + o.r;
-        if (d < m && d > 1e-4 && c.y < 2) {
+        let dx = o.x - c.x, dz = o.z - c.z; const d = Math.hypot(dx, dz), m = R + o.r, cone = o.type === 'cone';
+        if (d < m && d > 1e-4 && (cone ? Math.abs(c.y - o.base) < 1.2 && o.y < 1 : c.y < 2)) {
           dx /= d; dz /= d;
           if (o.fixed) {
             if (c.remote) continue;
@@ -473,6 +480,10 @@
           } else {
             o.x += dx * (m - d); o.z += dz * (m - d);
             const sp = Math.hypot(c.vx, c.vz);
+            if (cone) { // sale despedido hacia delante y hacia el lado, dando vueltas; al coche casi no lo frena
+              if (sp > 2) { o.vx = c.vx * 1.15 + dx * sp * 0.35; o.vz = c.vz * 1.15 + dz * sp * 0.35; o.vy = 2 + sp * 0.22; o.spin = (race.rnd() - 0.5) * 24; o.tilt = 1; c.vx *= 0.99; c.vz *= 0.99; race.events.push({ t: 'cone', x: o.x, z: o.z }); }
+              continue;
+            }
             o.vx = c.vx * 1.25 + dx * 5; o.vz = c.vz * 1.25 + dz * 5; o.spin = (race.rnd() - 0.5) * 16; o.tilt = 1;
             c.vx *= 0.95; c.vz *= 0.95;
             if (sp > 4) race.events.push({ t: 'barrel', x: o.x, z: o.z });
@@ -486,12 +497,17 @@
     const T = race.T;
     for (const o of T.objects) {
       if (o.fixed) continue;
+      if (o.type === 'cone' && o.tilt) { // vuelo, botes y a rodar hasta quedarse tumbado
+        if (o.y > 0 || o.vy > 0) { o.vy -= 24 * dt; o.y += o.vy * dt; o.roll += 13 * dt; if (o.y <= 0) { o.y = 0; o.vy = o.vy < -3 ? -o.vy * 0.4 : 0; o.vx *= 0.7; o.vz *= 0.7; } }
+        else { const q = (Math.round(o.roll / Math.PI - 0.5) + 0.5) * Math.PI; o.roll += (q - o.roll) * Math.min(1, 12 * dt); o.vx *= Math.exp(-2 * dt); o.vz *= Math.exp(-2 * dt); }
+      }
       if (o.vx || o.vz) {
         o.x += o.vx * dt; o.z += o.vz * dt;
         const f = Math.exp(-1.6 * dt); o.vx *= f; o.vz *= f; o.spin *= f;
         if (Math.hypot(o.vx, o.vz) < 0.05) { o.vx = 0; o.vz = 0; }
-        const n = nearest(T, o.x, o.z, o.hint ?? -1); o.hint = n.i;
-        if (Math.abs(n.lat) > T.wall - o.r) { const s = Math.sign(n.lat); o.x -= T.nx[n.i] * s * (Math.abs(n.lat) - T.wall + o.r); o.z -= T.nz[n.i] * s * (Math.abs(n.lat) - T.wall + o.r); o.vx *= -0.3; o.vz *= -0.3; }
+        const n = nearest(T, o.x, o.z, o.hint ?? -1); o.hint = n.i; if (o.type === 'cone') o.base = n.d < wallAt(T, n) && !T.air[n.i] ? T.y[n.i] : 0;
+        const wl = wallAt(T, n);
+        if (Math.abs(n.lat) > wl - o.r) { const s = Math.sign(n.lat); o.x -= T.nx[n.i] * s * (Math.abs(n.lat) - wl + o.r); o.z -= T.nz[n.i] * s * (Math.abs(n.lat) - wl + o.r); o.vx *= -0.3; o.vz *= -0.3; }
       }
       o.rot = (o.rot || 0) + o.spin * dt;
     }
