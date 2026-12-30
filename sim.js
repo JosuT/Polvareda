@@ -268,14 +268,17 @@
     const N = T.N, gap = (a, b) => { const d = Math.abs(a - b) % N; return Math.min(d, N - d); }, need = [];
     T.badCross = [];
     for (const c of X) if (!jumps.some(j => gap(j, c[0]) < 9 || gap(j, c[1]) < 9)) need.push(c); // si se salta por encima no hace falta puente
+    // def.overAt: [x, z, dirección] del paso que se ha elegido a mano para ir por encima
+    const along = (i, a) => Math.abs(T.tx[i] * Math.cos(a) + T.tz[i] * Math.sin(a)), want = need.map(c => { const o = (T.def.overAt || []).find(q => Math.hypot(q[0] - T.x[c[0]], q[1] - T.z[c[0]]) < 14); return o ? along(c[0], o[2]) >= along(c[1], o[2]) ? 0 : 1 : -1; });
     const n = Math.min(need.length, 9); let best = [], cost = 1e9, bad = [];
     for (let mask = 0; mask < 1 << n; mask++) {
       let k = 0; const ups = [], b = [];
       for (let q = 0; q < n; q++) ups.push(need[q][(mask >> q) & 1]);
+      for (let q = 0; q < n; q++) if (want[q] >= 0 && want[q] !== ((mask >> q) & 1)) k += 1000;
       for (let q = 0; q < n; q++) { const low = need[q][1 - ((mask >> q) & 1)]; if (ups.some(u => gap(u, low) < 38)) { k += 10; b.push(need[q]); } if (gap(ups[q], 0) < 58) k += 4; if (jumps.some(j => gap(j, ups[q]) < 74)) k += 6; }
       if (k < cost) { cost = k; best = ups; bad = b; }
     }
-    T.badCross = bad; return best;
+    T.badCross = bad; T.ups = best; return best;
   }
   // ¿Pasa por aquí otro tramo del circuito (lejos en el recorrido) y más abajo, o al mismo nivel?
   function otherRoad(T, x, z, i, radius, height, same) {

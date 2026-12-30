@@ -19,14 +19,14 @@
   const MAX_DECO = 220, MAX_MAPS = 12;
   const num = (v, a, b, d) => { v = Number(v); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
   const rid = () => Math.random().toString(36).slice(2, 8);
-  const blank = () => ({ id: rid(), name: 'Mi circuito', theme: 'circuit', laps: 3, sea: false, pts: [], pieces: null, org: [0, 0, 0], st: 0, cl: null, mud: [], jumps: [], deco: [] });
+  const blank = () => ({ id: rid(), name: 'Mi circuito', theme: 'circuit', laps: 3, sea: false, pts: [], pieces: null, org: [0, 0, 0], st: 0, cl: null, mud: [], jumps: [], br: [], deco: [] });
 
   // mapa <-> código de texto (para guardar y compartir)
   const b64 = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const unb64 = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
   const r1 = v => Math.round(v * 10);
   function encode(m) {
-    return 'PV1.' + b64(JSON.stringify({ i: m.id, n: m.name, t: THEME_IDS.indexOf(m.theme), l: m.laps, s: m.sea ? 1 : 0, p: m.pieces ? [] : m.pts.flatMap(p => [r1(p[0]), r1(p[1])]), ...(!m.pieces && m.pts.some(p => p[2]) ? { k: m.pts.flatMap((p, i) => p[2] ? [i] : []) } : {}), ...(m.pieces ? { q: m.pieces.flatMap(q => ['RAC'.indexOf(q.t), r1(q.t === 'R' ? q.l : q.a), r1(q.r || 0), q.s || 1]), o: [r1(m.org[0]), r1(m.org[1]), Math.round(m.org[2] * 1000)], st: m.st, c: m.cl, f: m.open ? 1 : 0 } : {}), m: m.mud.flatMap(q => [r1(q[0]), r1(q[1]), Math.round(q[2])]), j: m.jumps.flatMap(q => [r1(q[0]), r1(q[1])]),
+    return 'PV1.' + b64(JSON.stringify({ i: m.id, n: m.name, t: THEME_IDS.indexOf(m.theme), l: m.laps, s: m.sea ? 1 : 0, p: m.pieces ? [] : m.pts.flatMap(p => [r1(p[0]), r1(p[1])]), ...(!m.pieces && m.pts.some(p => p[2]) ? { k: m.pts.flatMap((p, i) => p[2] === 1 ? [i] : []), r: m.pts.flatMap((p, i) => p[2] > 1 ? [i, r1(p[2])] : []) } : {}), ...(m.s0 && !m.pieces ? { a: m.s0.map(r1) } : {}), ...(m.br && m.br.length ? { b: m.br.flatMap(q => [r1(q[0]), r1(q[1]), Math.round(q[2] * 100)]) } : {}), ...(m.pieces ? { q: m.pieces.flatMap(q => ['RAC'.indexOf(q.t), r1(q.t === 'R' ? q.l : q.a), r1(q.r || 0), q.s || 1]), o: [r1(m.org[0]), r1(m.org[1]), Math.round(m.org[2] * 1000)], st: m.st, c: m.cl, f: m.open ? 1 : 0 } : {}), m: m.mud.flatMap(q => [r1(q[0]), r1(q[1]), Math.round(q[2])]), j: m.jumps.flatMap(q => [r1(q[0]), r1(q[1])]),
       d: m.deco.flatMap(o => [KINDS.indexOf(o.k), r1(o.x), r1(o.z), Math.round(o.a * 180 / Math.PI), r1(o.s), o.c || 0]) }));
   }
   // draft: admite trazados aún sin cerrar (borradores)
@@ -36,46 +36,69 @@
       const o = JSON.parse(unb64(t[1])), arr = (v, k, max) => { const out = []; if (Array.isArray(v)) for (let i = 0; i + k <= v.length && out.length < max; i += k) out.push(v.slice(i, i + k)); return out; };
       const c = v => num(v, -9000, 9000, 0) / 10, m = blank();
       m.id = /^[a-z0-9]{1,12}$/.test(o.i) ? o.i : rid(); m.name = String(o.n || 'Circuito').slice(0, 18); m.theme = THEME_IDS[o.t] || 'circuit'; m.laps = Math.round(num(o.l, 1, 9, 3)); m.sea = !!o.s;
-      m.pts = arr(o.p, 2, 160).map(q => q.map(c)); if (Array.isArray(o.k)) for (const i of o.k.slice(0, 160)) if (m.pts[i]) m.pts[i][2] = 1; m.mud = arr(o.m, 3, 12).map(q => [c(q[0]), c(q[1]), num(q[2], 8, 120, 30)]); m.jumps = arr(o.j, 2, 4).map(q => q.map(c));
+      m.pts = arr(o.p, 2, 160).map(q => q.map(c)); if (Array.isArray(o.k)) for (const i of o.k.slice(0, 160)) if (m.pts[i]) m.pts[i][2] = 1; for (const [i, r] of arr(o.r, 2, 160)) if (m.pts[i]) m.pts[i][2] = num(r / 10, RAD[0], RAD[1], 25); if (Array.isArray(o.a)) m.s0 = [c(o.a[0]), c(o.a[1])]; m.br = arr(o.b, 3, 12).map(q => [c(q[0]), c(q[1]), num(q[2], -700, 700, 0) / 100]); m.mud = arr(o.m, 3, 12).map(q => [c(q[0]), c(q[1]), num(q[2], 8, 120, 30)]); m.jumps = arr(o.j, 2, 4).map(q => q.map(c));
       m.deco = arr(o.d, 6, MAX_DECO).filter(q => KINDS[q[0]]).map(q => { const k = KINDS[q[0]]; return { k, x: c(q[1]), z: c(q[2]), a: num(q[3], -720, 720, 0) * Math.PI / 180, s: num(q[4] / 10, K[k][3], K[k][4], K[k][2]), c: Math.round(num(q[5], 0, 7, 0)) }; });
       if (Array.isArray(o.q) && o.q.length) {
         m.pieces = arr(o.q, 4, 80).map(q => { const t = 'RAC'[q[0]] || 'R', s = q[3] < 0 ? -1 : 1; return t === 'R' ? { t, l: lim(t, 'l', q[1] / 10) } : t === 'A' ? { t, a: lim(t, 'a', q[1] / 10), s } : { t, a: lim(t, 'a', q[1] / 10), r: lim(t, 'r', q[2] / 10), s }; });
         const g = Array.isArray(o.o) ? o.o : []; m.org = [c(g[0]), c(g[1]), num(g[2], -7000, 7000, 0) / 1000]; m.st = Math.round(num(o.st, 0, 80, 0));
         m.cl = Array.isArray(o.c) && (o.c[0] === 'H' || WORDS.includes(o.c[0])) ? [o.c[0], num(o.c[1], 1, 60, 14), o.c[2] ? 1 : 0] : null; m.open = o.f === 1 || (!!draft && o.f === undefined); if (!m.pieces.length || !solve(m, S0, true)) return null; if (draft && !m.pts.length) return m;
       }
-      return m.pts.length >= 6 && lengthOf(m.pts) > 120 && lengthOf(m.pts) < 4000 ? m : null;
+      return m.pts.length >= (m.pts.every(p => p[2]) ? 4 : 6) && lengthOf(m.pts) > 120 && lengthOf(m.pts) < 4000 ? m : null;
     } catch (e) { return null; }
   }
   const lengthOf = p => p.reduce((s, q, i) => s + Math.hypot(q[0] - p[(i + 1) % p.length][0], q[1] - p[(i + 1) % p.length][1]), 0);
 
-  // Puntos en ángulo ([x, z, 1]): la pista llega recta al punto, gira con un arco corto y sale recta
-  // turnAt: grados, lado, distancia que ocupa el giro y sitio que hay hasta los puntos vecinos
-  function turnAt(P, i) {
+  // Un punto es [x, z, tipo]. Tipo 0: libre, la pista pasa por él haciendo una curva suave. Tipo 1: ángulo, con los bordes en pico.
+  // Desde 2: esquina redondeada, y el número es el radio. En ángulos y esquinas la pista llega recta, gira con un arco y sale recta.
+  const RAD = [11, 120];
+  // giro en un punto: grados, lado y distancia que necesita antes y después (need)
+  function rawTurn(P, i) {
     const n = P.length, a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], A = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6, B = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1e-6, u = [(b[0] - a[0]) / A, (b[1] - a[1]) / A], v = [(c[0] - b[0]) / B, (c[1] - b[1]) / B];
-    const cr = u[0] * v[1] - u[1] * v[0], t = Math.atan2(Math.abs(cr), u[0] * v[0] + u[1] * v[1]); return { u, v, t, deg: t * 180 / Math.PI, s: cr < 0 ? -1 : 1, need: CORNER * Math.tan(t / 2), roomA: a[2] ? A / 2 : A - 2, roomB: c[2] ? B / 2 : B - 2 };
+    const cr = u[0] * v[1] - u[1] * v[0], t = Math.atan2(Math.abs(cr), u[0] * v[0] + u[1] * v[1]), deg = t * 180 / Math.PI; return { u, v, t, A, B, deg, s: cr < 0 ? -1 : 1, on: !!b[2] && deg > 5 && deg < 152, need: (b[2] > 1 ? b[2] : CORNER) * Math.tan(Math.min(t, 2.65) / 2) };
   }
-  function sharpPath(P) {
-    const n = P.length, out = [], corners = [], K = P.map((p, i) => { const k = p[2] ? turnAt(P, i) : null; return k && k.deg > 5 && k.deg < 152 ? k : null; });
-    const ends = K.map((k, i) => { if (!k) return null; const room = Math.max(1, Math.min(k.roomA, k.roomB)), t = Math.min(k.need, room), r = t / Math.tan(k.t / 2), e = q => Math.min(t + 5, Math.max(t, q)), b = P[i], at = (d, w) => [b[0] + w[0] * d, b[1] + w[1] * d]; return { r, t, in: at(-e(k.roomA), k.u), a: at(-t, k.u), b: at(t, k.v), out: at(e(k.roomB), k.v) }; });
+  // lo mismo con el sitio que hay hasta los puntos vecinos; entre dos esquinas se reparte según lo que necesita cada una
+  function turnAt(P, i) {
+    const n = P.length, k = rawTurn(P, i), room = (j, d) => { const q = P[j]; if (!q[2]) return d - 2; const o = rawTurn(P, j), w = o.on ? o.need : 0; return k.need + w > d ? d * k.need / (k.need + w) : d - w; };
+    k.roomA = room((i - 1 + n) % n, k.A); k.roomB = room((i + 1) % n, k.B); return k;
+  }
+  // s0: sitio de la salida. open: trazado sin cerrar (solo la línea)
+  function sharpPath(P, s0, open) {
+    const n = P.length, out = [], corners = [], K = P.map((p, i) => { const k = p[2] && !(open && (!i || i === n - 1)) ? turnAt(P, i) : null; return k && k.on ? k : null; });
+    const TT = K.map(k => k ? Math.min(k.need, Math.max(1, Math.min(k.roomA, k.roomB))) : 0);
+    const ends = K.map((k, i) => { if (!k) return null; const t = TT[i], r = t / Math.tan(k.t / 2), b = P[i], at = (d, w) => [b[0] + w[0] * d, b[1] + w[1] * d], e = (j, d, q) => t + Math.max(0, Math.min(5, K[j] ? (d - t - TT[j]) / 2 : q - t)); return { r, t, in: at(-e((i - 1 + n) % n, k.A, k.roomA), k.u), a: at(-t, k.u), b: at(t, k.v), out: at(e((i + 1) % n, k.B, k.roomB), k.v) }; });
     const arcs = (i, half) => { // el arco entre los dos puntos de tangencia; half: 0 entero, 1 desde el vértice, 2 hasta el vértice
-      const k = K[i], e = ends[i], o = [e.a[0], e.a[1], Math.atan2(k.u[1], k.u[0])]; if (!half) { const m = arc(o, k.t / 2, e.r, k.s); corners.push([m[0], m[1], k.deg, k.s, e.r]); }
+      const k = K[i], e = ends[i], o = [e.a[0], e.a[1], Math.atan2(k.u[1], k.u[0])]; if (!half && P[i][2] === 1) { const m = arc(o, k.t / 2, e.r, k.s); corners.push([m[0], m[1], k.deg, k.s, e.r]); }
       const q = Math.max(4, Math.ceil(e.r * k.t)); for (let j = half === 1 ? q >> 1 : 0; j <= (half === 2 ? q >> 1 : q); j++) out.push(arc(o, k.t * j / q, e.r, k.s).slice(0, 2)); };
-    const tan = i => { const a = P[(i - 1 + n) % n], c = P[(i + 1) % n]; return [(c[0] - a[0]) / 2, (c[1] - a[1]) / 2]; };
-    if (K[0]) { arcs(0, 1); const k = K[0], e = ends[0], m = arc([e.a[0], e.a[1], Math.atan2(k.u[1], k.u[0])], k.t / 2, e.r, k.s); corners.push([m[0], m[1], k.deg, k.s, e.r]); }
-    for (let i = 0; i < n; i++) {
+    const tan = i => { const a = P[open && !i ? 0 : (i - 1 + n) % n], c = P[open && i === n - 1 ? i : (i + 1) % n], w = a === P[i] || c === P[i] ? 2 : 1; if (w > 1) return [c[0] - a[0], c[1] - a[1]]; return [(c[0] - a[0]) / 2, (c[1] - a[1]) / 2]; };
+    if (K[0]) arcs(0, 1);
+    if (K[0] && P[0][2] === 1) { const k = K[0], e = ends[0], m = arc([e.a[0], e.a[1], Math.atan2(k.u[1], k.u[0])], k.t / 2, e.r, k.s); corners.push([m[0], m[1], k.deg, k.s, e.r]); }
+    for (let i = 0; i < (open ? n - 1 : n); i++) {
       const j = (i + 1) % n, p = K[i] ? ends[i].out : P[i], q = K[j] ? ends[j].in : P[j], d = Math.hypot(q[0] - p[0], q[1] - p[1]);
       const m0 = K[i] ? K[i].v.map(w => w * d) : tan(i), m1 = K[j] ? K[j].u.map(w => w * d) : tan(j), N = Math.max(2, Math.ceil(d));
       for (let k = 0; k <= N; k++) { const t = k / N, t2 = t * t, t3 = t2 * t; out.push([0, 1].map(c => (2 * t3 - 3 * t2 + 1) * p[c] + (t3 - 2 * t2 + t) * m0[c] + (3 * t2 - 2 * t3) * q[c] + (t3 - t2) * m1[c])); }
       if (K[j]) arcs(j, j ? 0 : 2);
     }
-    return { pts: resample(out.filter((q, i) => { const b = out[(i + 1) % out.length]; return Math.hypot(q[0] - b[0], q[1] - b[1]) > 0.02; }), 4), corners };
+    if (open) return out;
+    const line = out.filter((q, i) => { const b = out[(i + 1) % out.length]; return Math.hypot(q[0] - b[0], q[1] - b[1]) > 0.02; });
+    let k = 0; if (s0) { let bd = 1e9; line.forEach((q, i) => { const d = Math.hypot(q[0] - s0[0], q[1] - s0[1]); if (d < bd) { bd = d; k = i; } }); } // la vuelta empieza en la salida
+    return { pts: resample(line.slice(k).concat(line.slice(0, k)), 4), corners };
+  }
+  // Mejor sitio para la salida: una recta, lejos de cruces y saltos
+  function bestStart(m, S) {
+    const T = S.buildTrack(toDef(Object.assign({}, m, { deco: [] }))), N = T.N, far = (T.crossings || []).flat().concat(m.jumps.map(q => S.nearest(T, q[0], q[1], -1).i)); let best = null, top = -1e9;
+    for (let i = 0; i < N; i += 2) {
+      let run = 0; while (run < 60 && Math.abs(T.curv[(i - run + N) % N]) < 0.006) run++; let on = 0; while (on < 30 && Math.abs(T.curv[(i + on) % N]) < 0.006) on++;
+      let gap = 90; for (const f of far) { const d = Math.abs(i - f) % N; gap = Math.min(gap, d, N - d); }
+      const v = Math.min(run, 34) * 2 + run * 0.3 + Math.min(on, 16) * 2 + Math.min(gap, 62) * 1.5; if (v > top) { top = v; best = [T.x[i], T.z[i]]; }
+    }
+    return best;
   }
 
   // mapa -> definición de pista que entiende sim.js
   const BOAT = { ship: 1, tug: 1 };
   function toDef(m, S) {
-    const def = { id: 'mio-' + m.id, name: m.name, theme: m.theme, w: 13, scale: 1, laps: m.laps, seed: 7, custom: true, clean: true, kerbs: m.theme === 'circuit' || m.theme === 'dunes', autoBridges: true, pts: m.pts, mudAt: m.mud, jumpAt: m.jumps, deco: m.deco, blocks: [], barrels: [], cones: m.deco.filter(o => o.k === 'cone').map(o => [o.x, o.z]), corners: m.pieces ? m.ang || [] : [] };
-    if (!m.pieces && m.pts.some(p => p[2])) Object.assign(def, sharpPath(m.pts));
+    const def = { id: 'mio-' + m.id, name: m.name, theme: m.theme, w: 13, scale: 1, laps: m.laps, seed: 7, custom: true, clean: true, kerbs: m.theme === 'circuit' || m.theme === 'dunes', autoBridges: true, pts: m.pts, mudAt: m.mud, jumpAt: m.jumps, overAt: m.br || [], deco: m.deco, blocks: [], barrels: [], cones: m.deco.filter(o => o.k === 'cone').map(o => [o.x, o.z]), corners: m.pieces ? m.ang || [] : [] };
+    if (!m.pieces && (m.s0 || m.pts.some(p => p[2]))) Object.assign(def, sharpPath(m.pts, m.s0));
     if (m.sea) { const z = seaLine(m); def.water = [[-900, z], [900, z]]; }
     if (S && m.deco.length) { // solo chocan los elementos que pisan la pista o el arcén
       const T = S.buildTrack(Object.assign({}, def, { blocks: [], barrels: [], cones: [], deco: [] }));
@@ -244,7 +267,7 @@
     return out;
   }
 
-  G.PolvMaps = { turnAt, K, KINDS, THEME_IDS, THEME_NAMES, MAX_MAPS, blank, encode, decode, toDef, fromStroke, starter, sizeOf, START, startPiece, solve, joints, closeBest, layout, advance, relax, resample, check, autoDeco, lengthOf, seaLine, setSim: s => { S0 = s; } };
+  G.PolvMaps = { RAD, turnAt, sharpPath, bestStart, K, KINDS, THEME_IDS, THEME_NAMES, MAX_MAPS, blank, encode, decode, toDef, fromStroke, starter, sizeOf, START, startPiece, solve, joints, closeBest, layout, advance, relax, resample, check, autoDeco, lengthOf, seaLine, setSim: s => { S0 = s; } };
   if (typeof document === 'undefined') return;
 
   // =================== Pantalla ===================
@@ -419,11 +442,11 @@ piece(t) {
       delq() { push(); if (head || !sel) m.org = joints(m)[1]; m.pieces.splice(sel, 1); if (m.st >= sel && m.st) m.st--; sel = Math.min(sel, m.pieces.length - 1); head = false; change(); },
       shape() { push(); const L = closeBest(m, S, true), i = m.cl ? L.findIndex(c => c[0] === m.cl[0] && c[1] === m.cl[1]) : -1; if (L.length) m.cl = [...L[(i + 1) % L.length], 1]; change(); },
       hand() { if (loose() && m.pieces.length > 1) return api.toast('Primero cierra el circuito'); push(); if (loose()) m.pieces = []; m.pts = m.pts.length ? resample(m.pts, 20) : []; m.pieces = null; sel = -1; tool = m.pts.length ? 'move' : 'pen'; change(); },
-      bypiece() { push(); const n = m.pts.length; Object.assign(m, { pieces: [], open: true, pts: [], st: 0, cl: null, mud: [], jumps: [] }); sel = -1; tool = ''; change(); home(); if (n) api.toast('Empiezas uno nuevo por piezas. Para volver al anterior, dale a deshacer ↶'); },
+      bypiece() { push(); const n = m.pts.length; Object.assign(m, { pieces: [], open: true, pts: [], st: 0, cl: null, mud: [], jumps: [], br: [], s0: null }); sel = -1; tool = ''; change(); home(); if (n) api.toast('Empiezas uno nuevo por piezas. Para volver al anterior, dale a deshacer ↶'); },
       pen() { tool = 'pen'; sel = -1; }, move() { tool = 'move'; sel = -1; },
       soft() { if (!m.pts.length) return; push(); const old = m.pts; m.pts = relax(m.pts.map((q, i, p) => { const a = p[(i - 1 + p.length) % p.length], b = p[(i + 1) % p.length]; return [q[0] + ((a[0] + b[0]) / 2 - q[0]) * 0.35, q[1] + ((a[1] + b[1]) / 2 - q[1]) * 0.35]; }), 11).map((q, i) => old[i][2] ? old[i] : q); change(); },
       flip() { if (!m.pts.length || m.pieces) return; push(); m.pts = [m.pts[0], ...m.pts.slice(1).reverse()]; sel = -1; change(); },
-      start() { push(); m.pts = m.pts.slice(sel).concat(m.pts.slice(0, sel)); sel = 0; change(); },
+      start() { push(); m.s0 = null; m.pts = m.pts.slice(sel).concat(m.pts.slice(0, sel)); sel = 0; change(); },
       addp() { if (m.pts.length >= 160) return; push(); const a = m.pts[sel], b = m.pts[(sel + 1) % m.pts.length]; m.pts.splice(sel + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); sel++; change(); },
       delp() { if (m.pts.length <= 7) return api.toast('Hacen falta al menos 7 puntos'); push(); m.pts.splice(sel, 1); sel = -1; change(); },
       mud() { tool = tool === 'mud' ? '' : 'mud'; zsel = null; }, jump() { tool = tool === 'jump' ? '' : 'jump'; zsel = null; },
@@ -525,7 +548,7 @@ piece(t) {
     const up = e => {
       if (!P.has(e.pointerId)) return; const p = P.get(e.pointerId); P.delete(e.pointerId); const a = act; if (!a) return;
       if (a.t === 'pinch') { if (!P.size) act = null; return; } act = null; if (moving) { moving = false; change(); panel(); return; }
-      if (a.t === 'pen') { const s = stroke; stroke = null; if (s && s.length > 8 && lengthOf(s) > 180) { push(); m.pts = fromStroke(s, S); m.mud = []; m.jumps = []; tool = 'move'; sel = -1; change(); panel(); } else { draw(); if (s && s.length > 3) api.toast('Dibújalo más grande'); } return; }
+      if (a.t === 'pen') { const s = stroke; stroke = null; if (s && s.length > 8 && lengthOf(s) > 180) { push(); m.pts = fromStroke(s, S); m.mud = []; m.jumps = []; m.br = []; m.s0 = null; tool = 'move'; sel = -1; change(); panel(); } else { draw(); if (s && s.length > 3) api.toast('Dibújalo más grande'); } return; }
       if (a.t === 'pan' && a.tap && (tool === 'mud' || tool === 'jump') && T) { const w = wor(...p), n = S.nearest(T, w[0], w[1], -1); if (n.d > 16) return api.toast('Toca encima de la pista'); const L = tool === 'mud' ? m.mud : m.jumps; if (L.length >= (tool === 'mud' ? 12 : 4)) return api.toast('No caben más'); push(); L.push(tool === 'mud' ? [T.x[n.i], T.z[n.i], 30] : [T.x[n.i], T.z[n.i]]); zsel = [tool, L.length - 1]; tool = ''; change(); panel(); return; }
       if (a.undo) change();
     };
