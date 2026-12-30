@@ -362,11 +362,12 @@ function effStats(carId) { const car = byId(carId), o = save.owned[carId] || { u
 // Se guarda en este navegador y, si estás identificado en Claude, también en tu cuenta (sirve entre dispositivos).
 const LS = 'polvareda.save.v1';
 function fresh() {
-  return { v: 1, t: 0, coins: 300, keys: 3, trophies: 0, sel: 'chispa', track: 0, owned: { chispa: { up: [0, 0, 0, 0, 0], paint: -1, paints: [] } },
+  return { v: 1, t: 0, coins: 300, keys: 3, trophies: 0, sel: 'chispa', track: Math.max(0, S.TRACKS.findIndex(t => t.id === 'oasis')), tl: 2, owned: { chispa: { up: [0, 0, 0, 0, 0], paint: -1, paints: [] } },
     pieces: {}, chests: [null, null, null, null], best: {}, mine: [], races: 0, wins: 0, lastKey: Date.now() };
 }
 // Circuitos del creador: en la partida van como códigos de texto y aquí se añaden al final de la lista de pistas
-const BUILTIN = S.TRACKS.length, Maps = window.PolvMaps; let mine = [];
+const Maps = window.PolvMaps; Maps.install(S); const BUILTIN = S.TRACKS.length, OASIS = S.TRACKS.findIndex(t => t.id === 'oasis'); let mine = [];
+const OLD_TRACKS = ['', '', '', 'revirado', 'dunas', 'puerto-2', 'karting-v3']; // orden hasta la 1.8, con Pradera, Cañón y Valle delante
 function loadMine(o) {
   mine = (Array.isArray(o.mine) ? o.mine : []).map(Maps.decode).filter(Boolean).slice(0, Maps.MAX_MAPS); o.mine = mine.map(Maps.encode);
   S.TRACKS.length = BUILTIN; for (const m of mine) S.TRACKS.push(Maps.toDef(m, S));
@@ -379,8 +380,10 @@ function migrate(d) {
   if (!o.owned[o.sel]) o.sel = Object.keys(o.owned)[0];
   if (!Array.isArray(o.chests) || o.chests.length !== 4) o.chests = [null, null, null, null];
   loadMine(o);
-  if (o.track >= (o.nb || 6)) o.track += BUILTIN - (o.nb || 6); o.nb = BUILTIN;
-  if (typeof o.track !== 'number' || !S.TRACKS[o.track]) o.track = 0;
+  if (d.tl !== 2) { const n = o.nb || 6, i = S.TRACKS.findIndex(t => t.id === OLD_TRACKS[o.track]); o.track = o.track >= n ? o.track - n + BUILTIN : i < 0 ? OASIS : i; o.tl = 2; } // la lista de circuitos cambió
+  else if (o.track >= o.nb) o.track += BUILTIN - o.nb;
+  o.nb = BUILTIN;
+  if (typeof o.track !== 'number' || !S.TRACKS[o.track]) o.track = OASIS;
   return o;
 }
 let save;
@@ -1587,7 +1590,7 @@ const editor = window.PolvEditor({
     if (i >= 0) { const g = q => JSON.stringify([q.pts, q.mud, q.jumps, q.laps]); if (g(mine[i]) !== g(Maps.decode(code))) delete save.best['mio-' + m.id]; save.mine[i] = code; } else save.mine.push(code);
     loadMine(save); save.track = BUILTIN + (i < 0 ? mine.length - 1 : i); persist(); return true;
   },
-  remove(id) { const i = mine.findIndex(q => q.id === id); if (i < 0) return; save.mine.splice(i, 1); delete save.best['mio-' + id]; loadMine(save); save.track = 0; persist(); },
+  remove(id) { const i = mine.findIndex(q => q.id === id); if (i < 0) return; save.mine.splice(i, 1); delete save.best['mio-' + id]; loadMine(save); save.track = OASIS; persist(); },
 });
 function openEditor(m) { vis(['home', 'bar'], false); editor.open(m); }
 $('editMine').onclick = () => openEditor(mine[save.track - BUILTIN]);
@@ -1650,7 +1653,7 @@ function peersIn() {
 }
 function hostPeer() { const ps = peersIn(); return ps.find(p => p.presence.host) || null; }
 // Versión del online: con reloj común (3). Los teléfonos con otra versión no pueden correr juntos.
-const NET_V = 5, START_LEAD = 5500;
+const NET_V = 6, START_LEAD = 5500;
 async function enterRoom(code, asHost) {
   const api = await roomApi(); if (!api) { onStatus(NO_ONLINE); return; }
   const nick = $('nick').value.trim().slice(0, 12); if (nick) { save.nick = nick; persist(); }
