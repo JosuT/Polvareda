@@ -321,7 +321,7 @@
       x: T.x[i] + T.nx[i] * lat, z: T.z[i] + T.nz[i] * lat, vx: 0, vz: 0,
       h: Math.atan2(T.tz[i], T.tx[i]), steer: 0, nitroBtn: false, nitroPrev: false,
       y: 0, charge: 0, nitroT: 0, drift: 0, drifting: false, off: false, idx: i, lap: 0, half: true,
-      finished: false, finishTime: 0, bot: true, skill: 1, lane: 0, laneT: 0, bump: 0, wall: 0, speed: 0,
+      finished: false, finishTime: 0, laps: [], bot: true, skill: 1, lane: 0, laneT: 0, bump: 0, wall: 0, speed: 0,
     }, opts || {});
   }
 
@@ -415,7 +415,7 @@
     // vueltas
     if (c.idx > T.N * 0.4 && c.idx < T.N * 0.6) c.half = true;
     if (prev > T.N * 0.85 && c.idx < T.N * 0.15) {
-      if (c.half) { c.lap++; c.half = false; if (c.lap > T.laps && !c.finished) { c.finished = true; c.finishTime = race.time; race.events.push({ t: 'finish', c }); } else if (c.lap > 1) race.events.push({ t: 'lap', c }); }
+      if (c.half) { c.lap++; c.half = false; if (c.lap > 1 && c.lap - 2 === c.laps.length && !c.finished) c.laps.push(race.time - c.laps.reduce((a, b) => a + b, 0)); /* tiempo de cada vuelta; la primera cuenta desde la salida */ if (c.lap > T.laps && !c.finished) { c.finished = true; c.finishTime = race.time; race.events.push({ t: 'finish', c }); } else if (c.lap > 1) race.events.push({ t: 'lap', c }); }
     } else if (prev < T.N * 0.15 && c.idx > T.N * 0.85) {
       if (c.lap > 0 && !c.finished) { c.lap--; c.half = true; }
     }

@@ -117,6 +117,8 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:ta
 td{padding:9px 6px;border-bottom:1px solid #353848}
 tr.me td{color:var(--acc2);font-weight:800}
 td:last-child{text-align:right}
+tr:has(+tr.laps) td{border-bottom:0;padding-bottom:2px}
+tr.laps td{padding-top:0;text-align:left;font-size:14px;font-weight:600;color:var(--muted)}tr.laps span{display:inline-block;margin-right:16px;white-space:nowrap}tr.laps b{color:#fff}tr.laps .top,tr.laps .top b{color:#c79bff}
 .rewards{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .rw{background:var(--card2);border-radius:12px;padding:8px 12px;display:flex;gap:8px;align-items:center;font-weight:800}
 .rw .ico{width:28px;height:28px}
@@ -1327,11 +1329,13 @@ function showResults() {
 }
 
 function renderResTable() {
-  const res = S.results(race), me = race.me;
+  const res = S.results(race), me = race.me, best = r => Math.min(...r.c.laps.map(r2)), top = Math.min(...res.map(best));
+  // en línea, debajo de cada jugador: su vuelta más rápida y la media de sus vueltas (cada teléfono mide y manda las suyas)
+  const lapRow = r => { if (!net.racing) return ''; const l = r.c.laps, n = l.length, c = r.c === me ? 'me ' : ''; return '<tr class="' + c + 'laps"><td></td><td colspan="2">' + (n ? '<span' + (best(r) === top ? ' class="top"' : '') + '>' + (best(r) === top ? '⚡ ' : '') + 'Mejor vuelta <b>' + fmt(best(r)) + '</b></span><span>Media <b>' + fmt(l.reduce((a, b) => a + b, 0) / n) + '</b></span>' : 'Sin vueltas completas') + '</td></tr>'; };
   $('resTable').innerHTML = res.map((r, i) => {
     const ci = race.cars.indexOf(r.c), name = r.c === me ? 'Tú' : r.c.bot ? byId(looks[ci].id).name : esc(looks[ci].nick || 'Jugador') + (r.c.gone ? ' (se fue)' : '');
     const t = r.c.remote && !r.c.finished ? 'en carrera' : (r.est ? '≈ ' : '') + fmt(r.time);
-    return '<tr class="' + (r.c === me ? 'me' : '') + '"><td>' + (i + 1) + 'º</td><td>' + name + '</td><td>' + t + '</td></tr>';
+    return '<tr class="' + (r.c === me ? 'me' : '') + '"><td>' + (i + 1) + 'º</td><td>' + name + '</td><td>' + t + '</td></tr>' + lapRow(r);
   }).join('');
 }
 function handleEvents() {
@@ -1758,7 +1762,7 @@ const r2 = v => Math.round(v * 100) / 100;
 function netSend(dt) {
   net.sendT -= dt; if (net.sendT > 0 || !net.room) return; 
   const c = race.me;
-  const rs = [net.startN, r2(c.x), r2(c.z), r2(c.h), r2(c.vx), r2(c.vz), c.steer, (c.nitroT > 0 ? 1 : 0) | (c.drifting ? 2 : 0) | (c.off ? 4 : 0), c.lap, c.idx, c.finished ? r2(c.finishTime) : 0, Math.round(race.clock * 1000) / 1000];
+  const rs = [net.startN, r2(c.x), r2(c.z), r2(c.h), r2(c.vx), r2(c.vz), c.steer, (c.nitroT > 0 ? 1 : 0) | (c.drifting ? 2 : 0) | (c.off ? 4 : 0), c.lap, c.idx, c.finished ? r2(c.finishTime) : 0, Math.round(race.clock * 1000) / 1000, ...c.laps.map(r2)]; // detrás, el tiempo de cada vuelta
   // conexión directa: posiciones ligeras 30 veces por segundo; la sala completa solo dos (por si se pierde alguna)
   const fast = net.room.fast && peersIn().every(p => p.presence.v >= NET_V);
   net.sendT = fast ? 1 / 30 : 1 / 15;
@@ -1771,6 +1775,7 @@ function remoteState(c, rs) {
   if (rs.length < 12) return;
   const now = raceNow();
   S.netPush(race, c, { t: rs[11], lap: rs[8] | 0, x: rs[1], z: rs[2], h: rs[3], vx: rs[4], vz: rs[5], steer: Math.max(-1, Math.min(1, rs[6])), fl: rs[7] | 0, idx: Math.max(0, Math.min(race.T.N - 1, rs[9] | 0)) }, now);
+  const laps = rs.slice(12, 12 + race.T.laps); if (laps.length > c.laps.length && laps.every(v => v > 0)) c.laps = laps;
   if (rs[10] > 0 && !c.finished) { c.finished = true; c.finishTime = rs[10]; }
 }
 function onFast(peer, rs) { if (!net.racing || !race) return; const c = race.cars.find(q => q.remote && q.peer === peer); if (c) { c.gone = false; remoteState(c, rs); } }
