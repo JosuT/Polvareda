@@ -13,6 +13,9 @@
     box: ['Contenedor', 'puerto', 12, 6, 14, 1, 0.21, 8], boxes: ['Pila de contenedores', 'puerto', 12, 6, 14, 1, 0.42, 8], tank: ['Depósito redondo', 'puerto', 14, 6, 26, 1, 1], gantry: ['Grúa de carga', 'puerto', 25, 14, 40, 0.34, 1],
     ship: ['Barco de carga', 'puerto', 70, 30, 100, 0.26, 1], tug: ['Remolcador', 'puerto', 9, 6, 18, 0.74, 1], forklift: ['Carretilla', 'puerto', 3.4, 2.5, 6, 0.4, 1], warehouse: ['Nave', 'puerto', 26, 14, 44, 1, 0.73],
     cone: ['Cono (se mueve)', 'carreras', 0.9, 0.9, 0.9, 1, 1],
+    palm: ['Palmera', 'desierto', 9, 4, 16, 0.1, 0.1], grove: ['Grupo de palmeras', 'desierto', 11, 6, 18, 0.6, 0.6], pyramid: ['Pirámide', 'desierto', 26, 8, 60, 1, 1], sphinx: ['Esfinge', 'desierto', 22, 10, 40, 0.42, 1], oasis: ['Oasis', 'desierto', 28, 12, 60, 0.98, 0.84],
+    house: ['Casa del desierto', 'desierto', 11, 7, 20, 1, 0.66], tent: ['Jaima', 'desierto', 9, 5, 16, 0.95, 0.95], camel: ['Camello', 'desierto', 4, 2.5, 7, 0.36, 1], obelisk: ['Obelisco', 'desierto', 12, 6, 24, 0.27, 0.27], ruins: ['Ruinas', 'desierto', 13, 8, 24, 1, 0.5],
+    well: ['Pozo', 'desierto', 4, 3, 7, 1, 0.9], pots: ['Vasijas', 'desierto', 2.6, 1.6, 5, 1, 0.6], dune: ['Duna', 'desierto', 22, 10, 50, 1, 0.45], sand: ['Arena en la pista', 'desierto', 14, 5, 40, 1, 0.64],
   };
   const KINDS = Object.keys(K), THEME_IDS = ['meadow', 'circuit', 'dunes', 'port', 'desert'];
   const THEME_NAMES = { meadow: 'Campo', circuit: 'Carreras', dunes: 'Desierto', port: 'Puerto', desert: 'Cañón' };
@@ -95,6 +98,7 @@
   }
 
   // mapa -> definición de pista que entiende sim.js
+  const FLAT = { cone: 1, oasis: 1, sand: 1 }; // nunca son un obstáculo fijo
   const BOAT = { ship: 1, tug: 1 };
   function toDef(m, S) {
     const def = { id: 'mio-' + m.id, name: m.name, theme: m.theme, w: 13, scale: 1, laps: m.laps, seed: 7, custom: true, clean: true, kerbs: m.theme === 'circuit' || m.theme === 'dunes', autoBridges: true, pts: m.pts, mudAt: m.mud, jumpAt: m.jumps, overAt: m.br || [], deco: m.deco, blocks: [], barrels: [], cones: m.deco.filter(o => o.k === 'cone').map(o => [o.x, o.z]), corners: m.pieces ? m.ang || [] : [] };
@@ -103,7 +107,7 @@
     if (S && m.deco.length) { // solo chocan los elementos que pisan la pista o el arcén
       const T = S.buildTrack(Object.assign({}, def, { blocks: [], barrels: [], cones: [], deco: [] }));
       for (const o of m.deco) {
-        if (o.k === 'cone') continue;
+        if (FLAT[o.k]) continue;
         if (BOAT[o.k] && m.sea && o.z < seaLine(m)) continue;
         const l = o.s * K[o.k][5], w = o.k === 'box' ? 2.44 : o.k === 'boxes' ? 4.9 : o.k === 'tyres' ? 1.4 : o.s * K[o.k][6], n = S.nearest(T, o.x, o.z, -1);
         if (n.d > S.wallAt(T, n) + Math.hypot(l, w) / 2) continue;
@@ -247,7 +251,7 @@
   const AUTO = {
     meadow: { road: ['stand', 'hay', 'barn', 'hay', 'mill', 'hay'], wild: ['pine', 'oak', 'pine', 'bush'] },
     circuit: { road: ['stand', 'ad', 'light', 'awning', 'ad', 'tyres', 'stand', 'ad', 'light'], wild: ['oak', 'oak', 'pine', 'bush'] },
-    dunes: { road: ['awning', 'spire', 'ad', 'adobe', 'tanker', 'light', 'spire', 'tower'], wild: ['saguaro', 'sandrock', 'acacia', 'sandrock'] },
+    dunes: { road: ['awning', 'spire', 'ad', 'adobe', 'grove', 'light', 'tent', 'tower', 'house', 'tanker'], wild: ['saguaro', 'sandrock', 'palm', 'acacia', 'sandrock'] },
     port: { road: ['boxes', 'light', 'tank', 'forklift', 'boxes', 'gantry', 'boxes', 'warehouse', 'tank', 'box'], wild: ['boxes', 'box', 'boxes', 'tank'] },
     desert: { road: ['spire', 'adobe', 'sandrock', 'tower'], wild: ['saguaro', 'sandrock', 'saguaro', 'acacia'] },
   };
