@@ -465,7 +465,7 @@ function sides(T, color, keep) {
   for (let i = 0; i < T.N; i++) {
     const j = (i + 1) % T.N; if (T.air[i] || T.air[j] || (T.y[i] < 0.05 && T.y[j] < 0.05) || !keep(i)) continue;
     for (const s of [-1, 1]) {
-      const lat = s * (T.wall + 0.5), n = pos.length / 3;
+      const lat = s * ((s > 0 ? T.wallP : T.wallM)[i] + 0.5), n = pos.length / 3;
       for (const k of [i, j]) {
         const low = T.over[k] || T.y[k] > 2.5 && S.otherRoad(T, T.x[k] + T.nx[k] * lat, T.z[k] + T.nz[k] * lat, k, T.half + 2, T.y[k]) ? T.y[k] - 0.9 : 0;
         pos.push(T.x[k] + T.nx[k] * lat, T.y[k] + 0.02, T.z[k] + T.nz[k] * lat, T.x[k] + T.nx[k] * lat, low, T.z[k] + T.nz[k] * lat);
@@ -588,7 +588,7 @@ function harbour(T, theme, group) {
   return new THREE.Mesh(new THREE.ShapeGeometry(sh), lambert(theme.ground));
 }
 function mudRoad(T, color, keep) {
-  const m = ribbon(T, -T.half - 0.6, T.half + 0.6, 0.03, 0xffffff, keep), g = m.geometry, uv = new Float32Array(T.N * 4);
+  const m = ribbon(T, i => -T.roadM[i] - 0.6, i => T.roadP[i] + 0.6, 0.03, 0xffffff, keep), g = m.geometry, uv = new Float32Array(T.N * 4);
   for (let i = 0; i < T.N; i++) uv.set([0, i / 16, 1, i / 16], i * 4);
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), r = S.rng(8);
@@ -724,7 +724,7 @@ function kerbMesh(T, keep) {
   for (let i = 0; i < T.N; i++) {
     const j = (i + 1) % T.N, s = T.kerb[i]; if (!s || T.air[i] || T.air[j] || !keep(i)) continue;
     const n = pos.length / 3, c = Math.floor(i / 2) % 2 ? red : white;
-    for (const k of [i, j]) for (const [lat, y] of [[T.half - 0.25, 0.04], [T.half + 1.5, 0.16]]) { pos.push(T.x[k] + T.nx[k] * s * lat, T.y[k] + y, T.z[k] + T.nz[k] * s * lat); col.push(...c); }
+    for (const k of [i, j]) for (const [e, y] of [[-0.25, 0.04], [1.5, 0.16]]) { const lat = (s > 0 ? T.roadP : T.roadM)[k] + e; pos.push(T.x[k] + T.nx[k] * s * lat, T.y[k] + y, T.z[k] + T.nz[k] * s * lat); col.push(...c); }
     if (s > 0) idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); else idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
@@ -733,7 +733,7 @@ function kerbMesh(T, keep) {
 }
 // Escapatorias de grava en el exterior de las curvas
 function gravel(T, color, keep) {
-  return [1, -1].map(s => ribbon(T, s > 0 ? -T.wall - 0.5 : T.half + 0.9, s > 0 ? -T.half - 0.9 : T.wall + 0.5, 0.022, color, i => T.kerb[i] === s && keep(i)));
+  return [1, -1].map(s => ribbon(T, i => s > 0 ? -T.wallM[i] - 0.5 : T.roadP[i] + 0.9, i => s > 0 ? -T.roadM[i] - 0.9 : T.wallP[i] + 0.5, 0.022, color, i => T.kerb[i] === s && keep(i)));
 }
 // Césped segado a franjas
 function mowGrass(ground) {
@@ -856,13 +856,16 @@ function circuitScenery(T, spots, r, group) {
 }
 
 function walls(T, theme, group, over) {
-  const step = 2.6, cnt = Math.floor(T.N / step) * 2, m = new THREE.InstancedMesh(new THREE.BoxGeometry(2.3, 0.8, 0.45), lambert(0xffffff, true), cnt);
+  const step = 2.6, cnt = Math.floor(T.N / step) * 2 + (T.def.corners || []).length * 60, m = new THREE.InstancedMesh(new THREE.BoxGeometry(2.3, 0.8, 0.45), lambert(0xffffff, true), cnt);
   const d = new THREE.Object3D(); d.rotation.order = 'YZX'; let k = 0, px = 1e9, pz = 1e9;
-  for (let s = 0; s < 2; s++) for (let f = 0; f + step <= T.N; f += step) {
-    const i = Math.floor(f), lat = (s ? T.limP[i] : -T.limM[i]) + (s ? 1 : -1) * (S.CFG.carR + 0.25), x = T.x[i] + T.nx[i] * lat, z = T.z[i] + T.nz[i] * lat;
-    if (T.air[i] || T.stack[i] || onTyres(T, i) || !!T.over[i] !== over || S.otherRoad(T, x, z, i, T.half + 1, T.y[i], true) || S.nearest(T, x, z, i).d < Math.abs(lat) - 0.65 || Math.hypot(x - px, z - pz) < 1.9) continue; // en horquillas el muro interior se cruzaría consigo mismo
+  // en los ángulos, el muro de fuera es más largo que el eje: se avanza por el muro y cada bloque sigue su recta
+  const lat0 = (s, i) => (s ? T.limP[i] : -T.limM[i]) + (s ? 1 : -1) * (S.CFG.carR + 0.25), spot = (s, i) => { const l = lat0(s, i); return [T.x[i] + T.nx[i] * l, T.z[i] + T.nz[i] * l]; };
+  for (let s = 0; s < 2; s++) for (let f = 0, adv; f + step <= T.N; f += adv) {
+    adv = step; const i = Math.floor(f), lat = lat0(s, i), out = T.corner[i] === (s ? 2 : 1); let [x, z] = spot(s, i), turn = Math.atan2(T.tz[i], T.tx[i]);
+    if (out) { const b = spot(s, (i + 1) % T.N), t = f - i, dx = b[0] - x, dz = b[1] - z; x += dx * t; z += dz * t; turn = Math.atan2(dz, dx); adv = Math.min(step, step / Math.max(1, Math.hypot(dx, dz))); }
+    if (T.air[i] || T.stack[i] || onTyres(T, i) || !!T.over[i] !== over || S.otherRoad(T, x, z, i, T.half + 1, T.y[i], true) || S.nearest(T, x, z, i).d < Math.abs(lat) - (out ? 4 : 0.65) || T.corner[i] === (s ? 1 : 2) && (s ? T.limP : T.limM)[i] < T.wall - S.CFG.carR - 1 || Math.hypot(x - px, z - pz) < 1.9) continue; // en horquillas el muro interior se cruzaría consigo mismo
     px = x; pz = z;
-    d.position.set(x, T.y[i] + 0.4, z); d.rotation.set(0, -Math.atan2(T.tz[i], T.tx[i]), Math.atan(T.y[(i + 1) % T.N] - T.y[i])); d.updateMatrix();
+    d.position.set(x, T.y[i] + 0.4, z); d.rotation.set(0, -turn, Math.atan(T.y[(i + 1) % T.N] - T.y[i])); d.updateMatrix();
     if (k < cnt) { m.setMatrixAt(k, d.matrix); m.setColorAt(k, new THREE.Color((k % 2) ? theme.wallA : theme.wallB)); k++; }
   }
   m.count = k; m.castShadow = true; m.receiveShadow = true; group.add(m); return m;
@@ -1019,8 +1022,8 @@ function buildWorld(race, looks) {
   const fade = [];
   for (const over of [false, true]) {
     const keep = i => !!T.over[i] === over && !T.stack[i], dry = i => keep(i) && !T.mud[i], lw = theme.line || 0.35;
-    const parts = [ribbon(T, -T.wall - 0.5, -T.half, 0.015, theme.shoulder, keep), ribbon(T, T.half, T.wall + 0.5, 0.015, theme.shoulder, keep), ribbon(T, -T.half, T.half, 0.02, theme.road, dry),
-      ribbon(T, -T.half, -T.half + lw, 0.025, 0xe9e6dc, dry), ribbon(T, T.half - lw, T.half, 0.025, 0xe9e6dc, dry), sides(T, theme.side || (theme.wallB === 0xf6f2ea ? 0xc98a6c : 0xa9825c), keep)];
+    const parts = [ribbon(T, i => -T.wallM[i] - 0.5, i => -T.roadM[i], 0.015, theme.shoulder, keep), ribbon(T, i => T.roadP[i], i => T.wallP[i] + 0.5, 0.015, theme.shoulder, keep), ribbon(T, i => -T.roadM[i], i => T.roadP[i], 0.02, theme.road, dry),
+      ribbon(T, i => -T.roadM[i], i => -T.roadM[i] + lw, 0.025, 0xe9e6dc, dry), ribbon(T, i => T.roadP[i] - lw, i => T.roadP[i], 0.025, 0xe9e6dc, dry), sides(T, theme.side || (theme.wallB === 0xf6f2ea ? 0xc98a6c : 0xa9825c), keep)];
     if (theme.mud) parts.push(mudRoad(T, theme.mud, i => keep(i) && T.mud[i]));
     if (theme.tyres) parts.push(kerbMesh(T, keep), ribbon(T, i => T.curv[i] * 28 - 1.9, i => T.curv[i] * 28 + 1.9, 0.023, 0x45484e, keep)); // goma en la trazada
     if (theme.race) parts.push(...gravel(T, theme.gravel, keep), kerbMesh(T, keep));
@@ -1534,7 +1537,7 @@ function peersIn() {
 }
 function hostPeer() { const ps = peersIn(); return ps.find(p => p.presence.host) || null; }
 // Versión del online: con reloj común (3). Los teléfonos con otra versión no pueden correr juntos.
-const NET_V = 3, START_LEAD = 5500;
+const NET_V = 4, START_LEAD = 5500;
 async function enterRoom(code, asHost) {
   const api = await roomApi(); if (!api) { onStatus(NO_ONLINE); return; }
   const nick = $('nick').value.trim().slice(0, 12); if (nick) { save.nick = nick; persist(); }
