@@ -123,10 +123,10 @@
       curv[i] = angDiff(Math.atan2(tz[b], tx[b]), Math.atan2(tz[a], tx[a])) / 6;
     }
     const T = { def, N, x: xs, z: zs, tx, tz, nx, nz, curv, w: def.w, half: def.w / 2, wall: def.w / 2 + (def.shoulder || CFG.shoulder) };
-    T.laps = def.laps || CFG.laps;
+    T.laps = def.laps || CFG.laps; corners(T);
     T.kerb = kerbs(T);
     // hasta dónde llega el muro a cada lado: en el interior de una horquilla no puede pasar del centro de la curva
-    T.limP = new Float32Array(N).fill(T.wall - CFG.carR); T.limM = new Float32Array(N).fill(T.wall - CFG.carR);
+    T.limP = T.wallP.map(v => v - CFG.carR); T.limM = T.wallM.map(v => v - CFG.carR);
     for (let i = 0; i < N; i++) { const l = 0.9 / Math.abs(curv[i]), L = curv[i] > 0 ? T.limP : T.limM; if (l < T.wall - CFG.carR) for (let d = -24; d <= 24; d++) { const j = (i + d + N) % N; L[j] = Math.min(L[j], l + 0.2 * Math.abs(d)); } }
     T.mud = new Uint8Array(N); if (def.mud) for (let i = at[def.mud.from]; i <= at[def.mud.to]; i++) T.mud[i] = 1;
     // circuitos del creador: el barro y los saltos se guardan como posiciones [x, z, largo]
@@ -136,6 +136,30 @@
     T.objects = placeObjects(T).filter(o => clearSpot(T, o.x, o.z)).concat(fixedBlocks(T));
     return T;
   }
+
+  // Bordes de la calzada y del muro a cada lado (P: normal +, M: normal -), muestra a muestra. Son constantes menos en los
+  // ángulos (def.corners: [x, z, grados, lado, radio del eje]): ahí cada borde son dos rectas que se juntan en un vértice
+  const ANG_R = 9, EDGE = 13, INNER = 4.5; // radio del eje en un ángulo; hasta dónde llega el pico por fuera y por dentro
+  function cornerLat(h, half, deg, r = ANG_R) { // distancia del eje al vértice: exterior e interior
+    const c = Math.cos(deg * Math.PI / 360), top = EDGE + (h - half) * Math.SQRT2; return [Math.min((r + h) / c - r, top), Math.max(r - (r - h) / c, INNER)];
+  }
+  function corners(T) {
+    const N = T.N, C = (T.def.corners || []).map(([x, z, a, s, r]) => ({ i: nearest(T, x, z, -1).i, a, s, r: r || ANG_R })).sort((p, q) => p.i - q.i), full = v => new Float32Array(N).fill(v), mod = i => ((i % N) + N) % N;
+    T.roadP = full(T.half); T.roadM = full(T.half); T.wallP = full(T.wall); T.wallM = full(T.wall); T.corner = new Uint8Array(N);
+    C.forEach((c, k) => {
+      const reach = Math.round(c.r * c.a * Math.PI / 360) + 3, room = o => { const d = mod((o.i - c.i)), e = Math.min(d, N - d); return e ? Math.floor(e / 2) : reach; };
+      const back = Math.min(reach, room(C[(k - 1 + C.length) % C.length])), fwd = Math.min(reach, room(C[(k + 1) % C.length]));
+      const bend = (arr, side, base, tip) => { // side: normal del lado; recta de cada extremo al vértice
+        const at = (d, l) => { const j = mod(c.i + d); return [T.x[j] + T.nx[j] * side * l, T.z[j] + T.nz[j] * side * l]; }, V = at(0, tip);
+        for (const [end, dir] of [[back, -1], [fwd, 1]]) { const P = at(dir * end, base), ex = V[0] - P[0], ez = V[1] - P[1]; for (let d = 0; d < end; d++) { const j = mod(c.i + dir * d), nx = T.nx[j] * side, nz = T.nz[j] * side, den = nx * ez - nz * ex; if (Math.abs(den) < 1e-6) continue; const l = ((P[0] - T.x[j]) * ez - (P[1] - T.z[j]) * ex) / den; arr[j] = Math.max(2, Math.min(tip > base ? tip : base, l)); } }
+        arr[c.i] = tip;
+      };
+      const [ro, ri] = cornerLat(T.half, T.half, c.a, c.r), [wo] = cornerLat(T.wall, T.half, c.a, c.r), P = c.s > 0; // s = 1: gira hacia la normal +, que es el interior
+      bend(P ? T.roadM : T.roadP, P ? -1 : 1, T.half, ro); bend(P ? T.roadP : T.roadM, P ? 1 : -1, T.half, ri); bend(P ? T.wallM : T.wallP, P ? -1 : 1, T.wall, wo);
+      for (let d = -back; d <= fwd; d++) T.corner[mod(c.i + d)] = c.s > 0 ? 1 : 2;
+    });
+  }
+  const wallAt = (T, n) => n.lat > 0 ? T.wallP[n.i] : T.wallM[n.i];
 
   // Pianos en el interior de las curvas (solo circuitos de asfalto): 1 a la izquierda, -1 a la derecha, 0 sin piano
   function kerbs(T) {
@@ -391,7 +415,7 @@
   function trackContact(race, c) {
     const T = race.T, n = nearest(T, c.x, c.z, c.idx);
     const prev = c.idx; c.idx = n.i; c.mud = !!T.mud[n.i];
-    c.off = !T.def.slick && Math.abs(n.lat) > T.half + (T.kerb[n.i] && T.kerb[n.i] === Math.sign(n.lat) ? 1.6 : 0.3); // el piano no frena
+    c.off = !T.def.slick && Math.abs(n.lat) > (n.lat > 0 ? T.roadP : T.roadM)[n.i] + (T.kerb[n.i] && T.kerb[n.i] === Math.sign(n.lat) ? 1.6 : 0.3); // el piano no frena
     const lim = n.lat > 0 ? T.limP[n.i] : T.limM[n.i];
     if (Math.abs(n.lat) > lim) {
       const s = Math.sign(n.lat), over = Math.abs(n.lat) - lim;
@@ -590,5 +614,5 @@
     }).sort((a, b) => a.time - b.time);
   }
 
-  G.Sim = { CFG, TRACKS, buildTrack, nearest, otherRoad, newRace, step, netPush, ranking, results, angDiff, rng };
+  G.Sim = { CFG, TRACKS, buildTrack, nearest, wallAt, cornerLat, otherRoad, newRace, step, netPush, ranking, results, angDiff, rng };
 })(typeof window !== 'undefined' ? window : globalThis);

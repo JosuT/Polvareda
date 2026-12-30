@@ -25,7 +25,7 @@
   const unb64 = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
   const r1 = v => Math.round(v * 10);
   function encode(m) {
-    return 'PV1.' + b64(JSON.stringify({ i: m.id, n: m.name, t: THEME_IDS.indexOf(m.theme), l: m.laps, s: m.sea ? 1 : 0, p: m.pieces ? [] : m.pts.flatMap(p => [r1(p[0]), r1(p[1])]), ...(m.pieces ? { q: m.pieces.flatMap(q => ['RAC'.indexOf(q.t), r1(q.t === 'R' ? q.l : q.a), r1(q.r || 0), q.s || 1]), o: [r1(m.org[0]), r1(m.org[1]), Math.round(m.org[2] * 1000)], st: m.st, c: m.cl, f: m.open ? 1 : 0 } : {}), m: m.mud.flatMap(q => [r1(q[0]), r1(q[1]), Math.round(q[2])]), j: m.jumps.flatMap(q => [r1(q[0]), r1(q[1])]),
+    return 'PV1.' + b64(JSON.stringify({ i: m.id, n: m.name, t: THEME_IDS.indexOf(m.theme), l: m.laps, s: m.sea ? 1 : 0, p: m.pieces ? [] : m.pts.flatMap(p => [r1(p[0]), r1(p[1])]), ...(!m.pieces && m.pts.some(p => p[2]) ? { k: m.pts.flatMap((p, i) => p[2] ? [i] : []) } : {}), ...(m.pieces ? { q: m.pieces.flatMap(q => ['RAC'.indexOf(q.t), r1(q.t === 'R' ? q.l : q.a), r1(q.r || 0), q.s || 1]), o: [r1(m.org[0]), r1(m.org[1]), Math.round(m.org[2] * 1000)], st: m.st, c: m.cl, f: m.open ? 1 : 0 } : {}), m: m.mud.flatMap(q => [r1(q[0]), r1(q[1]), Math.round(q[2])]), j: m.jumps.flatMap(q => [r1(q[0]), r1(q[1])]),
       d: m.deco.flatMap(o => [KINDS.indexOf(o.k), r1(o.x), r1(o.z), Math.round(o.a * 180 / Math.PI), r1(o.s), o.c || 0]) }));
   }
   // draft: admite trazados aún sin cerrar (borradores)
@@ -35,7 +35,7 @@
       const o = JSON.parse(unb64(t[1])), arr = (v, k, max) => { const out = []; if (Array.isArray(v)) for (let i = 0; i + k <= v.length && out.length < max; i += k) out.push(v.slice(i, i + k)); return out; };
       const c = v => num(v, -9000, 9000, 0) / 10, m = blank();
       m.id = /^[a-z0-9]{1,12}$/.test(o.i) ? o.i : rid(); m.name = String(o.n || 'Circuito').slice(0, 18); m.theme = THEME_IDS[o.t] || 'circuit'; m.laps = Math.round(num(o.l, 1, 9, 3)); m.sea = !!o.s;
-      m.pts = arr(o.p, 2, 160).map(q => q.map(c)); m.mud = arr(o.m, 3, 12).map(q => [c(q[0]), c(q[1]), num(q[2], 8, 120, 30)]); m.jumps = arr(o.j, 2, 4).map(q => q.map(c));
+      m.pts = arr(o.p, 2, 160).map(q => q.map(c)); if (Array.isArray(o.k)) for (const i of o.k.slice(0, 160)) if (m.pts[i]) m.pts[i][2] = 1; m.mud = arr(o.m, 3, 12).map(q => [c(q[0]), c(q[1]), num(q[2], 8, 120, 30)]); m.jumps = arr(o.j, 2, 4).map(q => q.map(c));
       m.deco = arr(o.d, 6, MAX_DECO).filter(q => KINDS[q[0]]).map(q => { const k = KINDS[q[0]]; return { k, x: c(q[1]), z: c(q[2]), a: num(q[3], -720, 720, 0) * Math.PI / 180, s: num(q[4] / 10, K[k][3], K[k][4], K[k][2]), c: Math.round(num(q[5], 0, 7, 0)) }; });
       if (Array.isArray(o.q) && o.q.length) {
         m.pieces = arr(o.q, 4, 80).map(q => { const t = 'RAC'[q[0]] || 'R', s = q[3] < 0 ? -1 : 1; return t === 'R' ? { t, l: lim(t, 'l', q[1] / 10) } : t === 'A' ? { t, a: lim(t, 'a', q[1] / 10), s } : { t, a: lim(t, 'a', q[1] / 10), r: lim(t, 'r', q[2] / 10), s }; });
@@ -47,17 +47,41 @@
   }
   const lengthOf = p => p.reduce((s, q, i) => s + Math.hypot(q[0] - p[(i + 1) % p.length][0], q[1] - p[(i + 1) % p.length][1]), 0);
 
+  // Puntos en ángulo ([x, z, 1]): la pista llega recta al punto, gira con un arco corto y sale recta
+  // turnAt: grados, lado, distancia que ocupa el giro y sitio que hay hasta los puntos vecinos
+  function turnAt(P, i) {
+    const n = P.length, a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], A = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6, B = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1e-6, u = [(b[0] - a[0]) / A, (b[1] - a[1]) / A], v = [(c[0] - b[0]) / B, (c[1] - b[1]) / B];
+    const cr = u[0] * v[1] - u[1] * v[0], t = Math.atan2(Math.abs(cr), u[0] * v[0] + u[1] * v[1]); return { u, v, t, deg: t * 180 / Math.PI, s: cr < 0 ? -1 : 1, need: CORNER * Math.tan(t / 2), roomA: a[2] ? A / 2 : A - 2, roomB: c[2] ? B / 2 : B - 2 };
+  }
+  function sharpPath(P) {
+    const n = P.length, out = [], corners = [], K = P.map((p, i) => { const k = p[2] ? turnAt(P, i) : null; return k && k.deg > 5 && k.deg < 152 ? k : null; });
+    const ends = K.map((k, i) => { if (!k) return null; const room = Math.max(1, Math.min(k.roomA, k.roomB)), t = Math.min(k.need, room), r = t / Math.tan(k.t / 2), e = q => Math.min(t + 5, Math.max(t, q)), b = P[i], at = (d, w) => [b[0] + w[0] * d, b[1] + w[1] * d]; return { r, t, in: at(-e(k.roomA), k.u), a: at(-t, k.u), b: at(t, k.v), out: at(e(k.roomB), k.v) }; });
+    const arcs = (i, half) => { // el arco entre los dos puntos de tangencia; half: 0 entero, 1 desde el vértice, 2 hasta el vértice
+      const k = K[i], e = ends[i], o = [e.a[0], e.a[1], Math.atan2(k.u[1], k.u[0])]; if (!half) { const m = arc(o, k.t / 2, e.r, k.s); corners.push([m[0], m[1], k.deg, k.s, e.r]); }
+      const q = Math.max(4, Math.ceil(e.r * k.t)); for (let j = half === 1 ? q >> 1 : 0; j <= (half === 2 ? q >> 1 : q); j++) out.push(arc(o, k.t * j / q, e.r, k.s).slice(0, 2)); };
+    const tan = i => { const a = P[(i - 1 + n) % n], c = P[(i + 1) % n]; return [(c[0] - a[0]) / 2, (c[1] - a[1]) / 2]; };
+    if (K[0]) { arcs(0, 1); const k = K[0], e = ends[0], m = arc([e.a[0], e.a[1], Math.atan2(k.u[1], k.u[0])], k.t / 2, e.r, k.s); corners.push([m[0], m[1], k.deg, k.s, e.r]); }
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, p = K[i] ? ends[i].out : P[i], q = K[j] ? ends[j].in : P[j], d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const m0 = K[i] ? K[i].v.map(w => w * d) : tan(i), m1 = K[j] ? K[j].u.map(w => w * d) : tan(j), N = Math.max(2, Math.ceil(d));
+      for (let k = 0; k <= N; k++) { const t = k / N, t2 = t * t, t3 = t2 * t; out.push([0, 1].map(c => (2 * t3 - 3 * t2 + 1) * p[c] + (t3 - 2 * t2 + t) * m0[c] + (3 * t2 - 2 * t3) * q[c] + (t3 - t2) * m1[c])); }
+      if (K[j]) arcs(j, j ? 0 : 2);
+    }
+    return { pts: resample(out.filter((q, i) => { const b = out[(i + 1) % out.length]; return Math.hypot(q[0] - b[0], q[1] - b[1]) > 0.02; }), 4), corners };
+  }
+
   // mapa -> definición de pista que entiende sim.js
   const BOAT = { ship: 1, tug: 1 };
   function toDef(m, S) {
-    const def = { id: 'mio-' + m.id, name: m.name, theme: m.theme, w: 13, scale: 1, laps: m.laps, seed: 7, custom: true, clean: true, kerbs: m.theme === 'circuit' || m.theme === 'dunes', autoBridges: true, pts: m.pts, mudAt: m.mud, jumpAt: m.jumps, deco: m.deco, blocks: [], barrels: [] };
+    const def = { id: 'mio-' + m.id, name: m.name, theme: m.theme, w: 13, scale: 1, laps: m.laps, seed: 7, custom: true, clean: true, kerbs: m.theme === 'circuit' || m.theme === 'dunes', autoBridges: true, pts: m.pts, mudAt: m.mud, jumpAt: m.jumps, deco: m.deco, blocks: [], barrels: [], corners: m.pieces ? m.ang || [] : [] };
+    if (!m.pieces && m.pts.some(p => p[2])) Object.assign(def, sharpPath(m.pts));
     if (m.sea) { const z = seaLine(m); def.water = [[-900, z], [900, z]]; }
     if (S && m.deco.length) { // solo chocan los elementos que pisan la pista o el arcén
       const T = S.buildTrack(Object.assign({}, def, { blocks: [], barrels: [], deco: [] }));
       for (const o of m.deco) {
         if (BOAT[o.k] && m.sea && o.z < seaLine(m)) continue;
         const l = o.s * K[o.k][5], w = o.k === 'box' ? 2.44 : o.k === 'boxes' ? 4.9 : o.k === 'tyres' ? 1.4 : o.s * K[o.k][6], n = S.nearest(T, o.x, o.z, -1);
-        if (n.d > T.wall + Math.hypot(l, w) / 2) continue;
+        if (n.d > S.wallAt(T, n) + Math.hypot(l, w) / 2) continue;
         if (o.k === 'barrel') def.barrels.push([o.x, o.z]); else def.blocks.push([o.x, o.z, -o.a, Math.max(0.8, l), Math.max(0.8, w)]);
       }
     }
@@ -110,6 +134,7 @@
     m.pieces.forEach((q, i) => { const n = Math.max(2, Math.round(sizeOf(q))); if (i === si) st = raw.length + Math.round(n * Math.max(0.5, 1 - 16 / n)); for (let k = 0; k < n; k++) { raw.push(advance(J[i], q, k / n).slice(0, 2)); own.push(i); } });
     if (spread) raw.forEach((q, i) => { q[0] -= (end[0] - J[0][0]) * i / raw.length; q[1] -= (end[1] - J[0][1]) * i / raw.length; });
     for (const q of c) { raw.push(q); own.push(-1); } if (raw.length < 40) return false;
+    m.ang = []; m.pieces.forEach((q, i) => { if (q.t !== 'A') return; const a = own.indexOf(i), k = a + Math.max(2, Math.round(sizeOf(q))) / 2, p = raw[Math.floor(k)], r = raw[Math.ceil(k) % raw.length]; m.ang.push([(p[0] + r[0]) / 2, (p[1] + r[1]) / 2, q.a, q.s]); }); // dónde está el vértice de cada ángulo
     const line = raw.map((q, i) => [q[0], q[1], own[i]]), rot = raw.slice(st).concat(raw.slice(0, st)); m.pts = resample(rot, 6); Object.defineProperty(m, 'line', { value: line, enumerable: false, configurable: true, writable: true }); return true;
   }
   // Busca la mejor forma de cerrar: sin tramos pegados ni cruces, y corta
@@ -205,7 +230,7 @@
   function autoDeco(m, S, seed) {
     const T = S.buildTrack(toDef(Object.assign({}, m, { deco: [] }))), r = S.rng(seed || 1), A = AUTO[m.theme], out = [], used = [], sea = m.sea ? seaLine(m) : -1e9;
     const rad = o => Math.hypot(o.s * K[o.k][5], o.k === 'box' || o.k === 'boxes' ? 5 : o.s * K[o.k][6]) / 2;
-    const put = (k, x, z, a, s, gap) => { const o = { k, x, z, a, s: s || K[k][2], c: Math.floor(r() * (K[k][7] || 1)) }, q = rad(o); if (S.nearest(T, x, z, -1).d < T.wall + q + gap || (z - q < sea + 2) || used.some(u => Math.hypot(u.x - x, u.z - z) < rad(u) + q + 0.5)) return false; out.push(o); used.push(o); return true; };
+    const put = (k, x, z, a, s, gap) => { const o = { k, x, z, a, s: s || K[k][2], c: Math.floor(r() * (K[k][7] || 1)) }, q = rad(o); const n = S.nearest(T, x, z, -1); if (n.d < S.wallAt(T, n) + q + gap || (z - q < sea + 2) || used.some(u => Math.hypot(u.x - x, u.z - z) < rad(u) + q + 0.5)) return false; out.push(o); used.push(o); return true; };
     let n = 0;
     for (let i = 6; i < T.N && out.length < 60; i += 13) for (const s of r() < 0.5 ? [1, -1] : [-1, 1]) {
       const k = A.road[n % A.road.length], q = rad({ k, s: K[k][2] }), d = T.wall + q + 1.2, a = Math.atan2(-T.nx[i] * s, -T.nz[i] * s) + (FACE_SIDE[k] ? Math.PI / 2 : 0);
@@ -217,7 +242,7 @@
     return out;
   }
 
-  G.PolvMaps = { K, KINDS, THEME_IDS, THEME_NAMES, MAX_MAPS, blank, encode, decode, toDef, fromStroke, starter, sizeOf, START, startPiece, solve, joints, closeBest, layout, advance, relax, resample, check, autoDeco, lengthOf, seaLine, setSim: s => { S0 = s; } };
+  G.PolvMaps = { turnAt, K, KINDS, THEME_IDS, THEME_NAMES, MAX_MAPS, blank, encode, decode, toDef, fromStroke, starter, sizeOf, START, startPiece, solve, joints, closeBest, layout, advance, relax, resample, check, autoDeco, lengthOf, seaLine, setSim: s => { S0 = s; } };
   if (typeof document === 'undefined') return;
 
   // =================== Pantalla ===================
@@ -250,11 +275,34 @@
     const change = () => { rebuild(); draft(); };
     const draw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
     const hex = n => '#' + n.toString(16).padStart(6, '0');
-    function path(a, b, lat) { g.beginPath(); for (let i = a; i <= b; i++) { const k = ((i % T.N) + T.N) % T.N, p = scr(T.x[k] + T.nx[k] * (lat || 0), T.z[k] + T.nz[k] * (lat || 0)); i === a ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } }
+    function path(a, b, lat) { let l; g.beginPath(); for (let i = a; i <= b; i++) { const k = ((i % T.N) + T.N) % T.N, p = scr(T.x[k] + T.nx[k] * (l = lat ? lat(k) : 0), T.z[k] + T.nz[k] * l); i === a ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } }
     function runs(f) { const out = []; let a = -1; for (let i = 0; i <= T.N; i++) { const on = i < T.N && f(i); if (on && a < 0) a = i; if (!on && a >= 0) { out.push([a, i]); a = -1; } } return out; }
+    const trace = p => { g.beginPath(); p.forEach((q, i) => { const a = scr(q[0], q[1]); i ? g.lineTo(a[0], a[1]) : g.moveTo(a[0], a[1]); }); };
+    // calzada (h = 6,5) y muro (h = 11,5) con los ángulos en pico. Fuera de ellos, un trazo; en ellos, el polígono de sus bordes
+    const HALF = 6.5, WALL = 11.5;
+    function poly(p) { g.beginPath(); p.forEach((q, i) => { const a = scr(q[0], q[1]); i ? g.lineTo(a[0], a[1]) : g.moveTo(a[0], a[1]); }); g.closePath(); g.fill(); }
+    function layer(a, b, h, e, col) {
+      const P = h === HALF ? T.roadP : T.wallP, Q = h === HALF ? T.roadM : T.wallM, at = i => ((i % T.N) + T.N) % T.N; g.strokeStyle = g.fillStyle = col; g.lineWidth = 2 * (h + e) * view.s;
+      for (let i = a; i < b;) {
+        const c = T.corner[at(i)]; let j = i; while (j < b && T.corner[at(j)] === c) j++;
+        if (!c) { path(Math.max(a, i - 1), Math.min(b, j)); g.stroke(); }
+        else { const L = [], M = [], cap = (v, s) => c === s ? Math.min(v, 8.8) : v; for (let k = i - 1; k <= j; k++) { const n = at(k), l = cap(P[n] + e, 1), r = cap(Q[n] + e, 2); L.push([T.x[n] + T.nx[n] * l, T.z[n] + T.nz[n] * l]); M.unshift([T.x[n] - T.nx[n] * r, T.z[n] - T.nz[n] * r]); } poly(L.concat(M));
+          if (h + e > 8.8) for (let k = i - 1; k < j; k++) { const w = c === 1 ? 1 : -1, p = (q, l) => [T.x[q] + T.nx[q] * l * w, T.z[q] + T.nz[q] * l * w], u = at(k), v = at(k + 2); poly([p(u, 6), p(u, h + e), p(v, h + e), p(v, 6)]); } }
+        i = j;
+      }
+    }
+    // lo mismo para el trazado aún abierto, directamente con las piezas
+    function openLayer(h, e, col) {
+      const J = joints(m); g.strokeStyle = g.fillStyle = col; g.lineWidth = 2 * (h + e) * view.s;
+      m.pieces.forEach((q, i) => {
+        const o = J[i], z = J[i + 1]; if (q.t !== 'A') { trace(m.line.filter(p => p[2] === i).concat([z])); g.stroke(); return; }
+        const s = q.s, v = advance(o, q, 0.5), [to, ti] = S.cornerLat(h, HALF, q.a), p = (c, l) => [c[0] - Math.sin(c[2]) * l * s, c[1] + Math.cos(c[2]) * l * s], inn = Math.min(8.8, h + e); // + hacia dentro
+        poly([p(o, -h - e), p(v, -to - e), p(z, -h - e), p(z, inn), p(v, Math.min(8.8, ti + e)), p(o, inn)]);
+      });
+    }
     function road(a, b) {
-      const th = api.THEMES[m.theme], s = view.s, line = (w, c, lat) => { path(a, b, lat); g.lineWidth = w * s; g.strokeStyle = c; g.stroke(); };
-      line(23.6, hex(th.wallA)); line(22.6, hex(th.shoulder)); line(13, '#efece2'); line(12.2, hex(th.road));
+      const th = api.THEMES[m.theme];
+      layer(a, b, WALL, 0.3, hex(th.wallA)); layer(a, b, WALL, -0.2, hex(th.shoulder)); layer(a, b, HALF, 0, '#efece2'); layer(a, b, HALF, -0.4, hex(th.road));
     }
     function paint() {
       const th = api.THEMES[m.theme], s = view.s; g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); g.lineJoin = 'round'; g.lineCap = 'butt';
@@ -265,8 +313,8 @@
       if (m.sea && m.pts.length) { const y = scr(0, seaLine(m))[1]; g.fillStyle = '#2f8fa8'; g.fillRect(0, 0, W, Math.max(0, y)); g.fillStyle = '#f2b21b'; g.fillRect(0, y - 1, W, 3); }
       if (T) {
         road(0, T.N);
-        for (const [a, b] of runs(i => T.mud[i])) { path(a, b); g.lineWidth = 13.5 * s; g.strokeStyle = '#5b3b22'; g.stroke(); }
-        if (m.theme === 'circuit' || m.theme === 'dunes') for (const sd of [1, -1]) for (const [a, b] of runs(i => T.kerb[i] === sd)) { path(a, b, sd * 7.2); g.lineWidth = 1.6 * s; g.strokeStyle = '#f4f4f4'; g.stroke(); g.setLineDash([2 * s, 2 * s]); g.strokeStyle = '#d8202a'; g.stroke(); g.setLineDash([]); }
+        for (const [a, b] of runs(i => T.mud[i])) { layer(a, b, HALF, 0.25, '#5b3b22'); }
+        if (m.theme === 'circuit' || m.theme === 'dunes') for (const sd of [1, -1]) for (const [a, b] of runs(i => T.kerb[i] === sd)) { path(a, b, i => sd * ((sd > 0 ? T.roadP : T.roadM)[i] + 0.7)); g.lineWidth = 1.6 * s; g.strokeStyle = '#f4f4f4'; g.stroke(); g.setLineDash([2 * s, 2 * s]); g.strokeStyle = '#d8202a'; g.stroke(); g.setLineDash([]); }
         for (const [a, b] of runs(i => T.over[i])) road(a - 3, b + 3);
         for (const [a, b] of runs(i => T.air[i])) { path(a, b); g.lineWidth = 23.6 * s; g.strokeStyle = hex(th.ground); g.stroke(); g.lineWidth = 13 * s; g.strokeStyle = 'rgba(255,184,0,.35)'; g.stroke(); }
         for (const [x, z] of m.jumps) { const i = S.nearest(T, x, z, -1).i; for (const d of [-20, -16, -12]) { const k = (i + d + T.N) % T.N; chevron(T.x[k], T.z[k], T.tx[k], T.tz[k], '#ffb800', 4); } }
@@ -277,7 +325,7 @@
         for (let i = 14; i < T.N; i += 60) if (!T.air[i]) chevron(T.x[i], T.z[i], T.tx[i], T.tz[i], 'rgba(255,255,255,.55)', 2.4);
       }
       if (loose() && m.line) {
-        const th2 = [[23.6, th.wallA], [22.6, th.shoulder], [13, 0xefece2], [12.2, th.road]]; for (const [w, c] of th2) { g.beginPath(); m.line.forEach((q, i) => { const p = scr(q[0], q[1]); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.lineWidth = w * s; g.strokeStyle = hex(c); g.stroke(); }
+        openLayer(WALL, 0.3, hex(th.wallA)); openLayer(WALL, -0.2, hex(th.shoulder)); openLayer(HALF, 0, '#efece2'); openLayer(HALF, -0.4, hex(th.road));
         const J = joints(m), k = startPiece(m); if (k >= 0) { const q = m.pieces[k], o = advance(J[k], q, Math.max(0.5, 1 - 16 / q.l)), p = scr(o[0], o[1]), c = 13 / 8 * s; g.save(); g.translate(p[0], p[1]); g.rotate(o[2]); for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect((j - 1) * c, (i - 4) * c, c + 0.5, c + 0.5); } g.restore(); }
         m.pieces.forEach((q, i) => { const o = advance(J[i], q, 0.25); chevron(o[0], o[1], Math.cos(o[2]), Math.sin(o[2]), 'rgba(255,255,255,.55)', 2.4); });
       }
@@ -367,7 +415,7 @@ piece(t) {
       hand() { if (loose() && m.pieces.length > 1) return api.toast('Primero cierra el circuito'); push(); if (loose()) m.pieces = []; m.pts = m.pts.length ? resample(m.pts, 20) : []; m.pieces = null; sel = -1; tool = m.pts.length ? 'move' : 'pen'; change(); },
       bypiece() { push(); const n = m.pts.length; Object.assign(m, { pieces: [], open: true, pts: [], st: 0, cl: null, mud: [], jumps: [] }); sel = -1; tool = ''; change(); home(); if (n) api.toast('Empiezas uno nuevo por piezas. Para volver al anterior, dale a deshacer ↶'); },
       pen() { tool = 'pen'; sel = -1; }, move() { tool = 'move'; sel = -1; },
-      soft() { if (!m.pts.length) return; push(); m.pts = relax(m.pts.map((q, i, p) => { const a = p[(i - 1 + p.length) % p.length], b = p[(i + 1) % p.length]; return [q[0] + ((a[0] + b[0]) / 2 - q[0]) * 0.35, q[1] + ((a[1] + b[1]) / 2 - q[1]) * 0.35]; }), 11); change(); },
+      soft() { if (!m.pts.length) return; push(); const old = m.pts; m.pts = relax(m.pts.map((q, i, p) => { const a = p[(i - 1 + p.length) % p.length], b = p[(i + 1) % p.length]; return [q[0] + ((a[0] + b[0]) / 2 - q[0]) * 0.35, q[1] + ((a[1] + b[1]) / 2 - q[1]) * 0.35]; }), 11).map((q, i) => old[i][2] ? old[i] : q); change(); },
       flip() { if (!m.pts.length || m.pieces) return; push(); m.pts = [m.pts[0], ...m.pts.slice(1).reverse()]; sel = -1; change(); },
       start() { push(); m.pts = m.pts.slice(sel).concat(m.pts.slice(0, sel)); sel = 0; change(); },
       addp() { if (m.pts.length >= 160) return; push(); const a = m.pts[sel], b = m.pts[(sel + 1) % m.pts.length]; m.pts.splice(sel + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); sel++; change(); },
@@ -462,8 +510,8 @@ piece(t) {
         for (const k of ['l', 'a', 'r']) { const b = $('edBody').querySelector('[data-val=' + k + ']'); if (b) { b.textContent = Math.round(q[k]) + (k === 'a' ? '°' : ' m'); $('edBody').querySelector('[data-par=' + k + ']').value = q[k]; } }
         const bd = $('edBody').querySelector('[data-val=dir]'); if (bd) { const d = degOf(); bd.textContent = d + '°'; $('edBody').querySelector('[data-par=dir]').value = d; }
       } else if (act.t === 'pt') { // los puntos vecinos acompañan un poco, para no hacer picos
-        const nx = w[0] + act.off[0], nz = w[1] + act.off[1], dx = nx - m.pts[sel][0], dz = nz - m.pts[sel][1], n = m.pts.length; m.pts[sel] = [nx, nz];
-        for (const [k, f] of [[1, 0.5], [2, 0.12]]) for (const s of [-k, k]) { const q = m.pts[(sel + s + n) % n]; q[0] += dx * f; q[1] += dz * f; }
+        const nx = w[0] + act.off[0], nz = w[1] + act.off[1], dx = nx - m.pts[sel][0], dz = nz - m.pts[sel][1], n = m.pts.length; m.pts[sel][0] = nx; m.pts[sel][1] = nz;
+        if (!m.pts[sel][2]) for (const [k, f] of [[1, 0.5], [2, 0.12]]) for (const s of [-k, k]) { const q = m.pts[(sel + s + n) % n]; q[0] += dx * f; q[1] += dz * f; }
         if (!act.r) act.r = requestAnimationFrame(() => { if (act) act.r = 0; rebuild(); }); }
       else if (act.t === 'deco') { m.deco[sel].x = w[0] + act.off[0]; m.deco[sel].z = w[1] + act.off[1]; draw(); }
       else if (act.t === 'zone' && T) { const n = S.nearest(T, w[0], w[1], -1).i, q = (zsel[0] === 'mud' ? m.mud : m.jumps)[zsel[1]]; q[0] = T.x[n]; q[1] = T.z[n]; if (!act.r) act.r = requestAnimationFrame(() => { if (act) act.r = 0; rebuild(); }); }
