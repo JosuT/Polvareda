@@ -31,21 +31,6 @@
   const KART = ([px, py]) => [px - 600, py - 450]; // píxeles del plano del karting → coordenadas de la pista
   const TRACKS = [
     {
-      id: 'pradera', name: 'Pradera', theme: 'meadow', w: 13, scale: 0.72, seed: 7,
-      pts: [[0, 0], [45, -2], [80, -14], [96, -40], [84, -64], [52, -70], [36, -92], [50, -118], [88, -124], [122, -108],
-            [134, -76], [152, -44], [150, -6], [126, 26], [92, 32], [64, 44], [34, 62], [-4, 60], [-34, 44], [-42, 16], [-26, 2]],
-    },
-    {
-      id: 'canon', name: 'Cañón', theme: 'desert', w: 13, scale: 0.72, seed: 21,
-      pts: [[0, 0], [40, 4], [70, 22], [78, 52], [60, 76], [28, 78], [10, 100], [24, 126], [62, 132], [98, 116], [118, 86],
-            [146, 70], [170, 44], [162, 10], [134, -8], [112, -34], [80, -52], [44, -44], [14, -46], [-18, -40], [-34, -16], [-24, 0]],
-    },
-    {
-      id: 'valle', name: 'Valle', theme: 'meadow', w: 13, scale: 0.72, seed: 33,
-      pts: [[0, 0], [40, 0], [72, -8], [88, -30], [76, -54], [90, -78], [120, -76], [142, -94], [136, -122], [108, -132],
-            [84, -118], [56, -128], [26, -120], [20, -94], [40, -70], [32, -46], [4, -42], [-24, -56], [-52, -42], [-50, -14], [-28, 0]],
-    },
-    {
       // Trazado dibujado a mano por Josu: coordenadas en píxeles de la foto, giradas para que se lea "INICIO – FIN".
       // bridges/jump se indican por número de punto de control.
       id: 'revirado', name: 'Revirado', theme: 'circuit', kerbs: true, w: 13, scale: 0.15, seed: 51, laps: 2,
@@ -65,18 +50,6 @@
       pts: [[0, 100], [40, 100], [78, 99], [104, 86], [112, 58], [112, 30], [112, 1], [112, -30], [127, -57], [154, -54], [164, -26], [146, -3], [112, 1], [78, 4], [50, -8], [40, -34], [24, -58], [-2, -68], [-28, -69], [-60, -76],
         [-86, -66], [-94, -38], [-91, -12], [-90, 14], [-106, 37], [-136, 35], [-149, 8], [-129, -13], [-91, -13], [-54, -13], [-28, -3], [-24, 22], [-46, 36], [-74, 48], [-90, 72], [-78, 95], [-52, 100]],
       bridges: [6, 28], jump: { from: 17, to: 18 },
-    },
-    {
-      // Trazado dibujado por Josu. stack: montón de contenedores al que se sube y desde el que se salta (labio, aterrizaje);
-      // mud: tramo de barro; blocks: contenedores fijos [x, y, ángulo]; water: orilla del mar (el agua queda al norte).
-      id: 'puerto', name: 'Puerto', theme: 'port', w: 13, scale: 0.137, seed: 91, laps: 3, clean: true,
-      pts: [[1360, 1216], [1250, 1160], [1155, 1110], [1114, 1055], [1099, 990], [1074, 944], [1015, 931], [900, 945], [795, 957], [735, 940], [680, 904], [560, 828], [440, 752], [355, 732], [280, 758], [250, 820], [270, 875], [330, 912], [450, 980], [585, 1058],
-        [638, 1105], [642, 1165], [598, 1218], [490, 1290], [388, 1364], [355, 1420], [375, 1482], [430, 1522], [500, 1528], [560, 1502], [640, 1447], [700, 1415], [750, 1424], [800, 1446], [848, 1430], [915, 1376], [960, 1326], [971, 1265], [970, 1180], [970, 1100], [970, 1021],
-        [969, 846], [963, 755], [955, 680], [975, 615], [1030, 577], [1140, 558], [1280, 541], [1390, 532], [1450, 514], [1505, 490], [1580, 487], [1700, 487], [1860, 486], [1955, 510], [2015, 570], [2027, 640], [1995, 715], [1920, 762], [1800, 790], [1690, 815],
-        [1620, 858], [1588, 930], [1578, 1020], [1579, 1110], [1583, 1185], [1579, 1250], [1547, 1297], [1490, 1290], [1430, 1254]].map(PORT),
-      stack: { from: 40, to: 41 }, mud: { from: 63, to: 66 },
-      blocks: [[440, 815, 0.56], [1391, 493, -0.08], [1532, 541, 0]].map(([x, y, a]) => [...PORT([x, y]), a]),
-      water: [[-3500, -1460], [160, 480], [740, 782], [862, 782], [826, 436], [1300, 400], [2045, 366], [6000, 250]].map(PORT),
     },
     {
       // Karting indoor de Burgos, según el plano que mandó Josu: pts es el eje de cada calle,
@@ -173,13 +146,17 @@
   // Contenedores fijos junto a la pista o metidos en ella. lo/hi: por dónde puede pasar la IA (posición lateral)
   function fixedBlocks(T) {
     T.lo = new Float32Array(T.N).fill(-T.half); T.hi = new Float32Array(T.N).fill(T.half);
+    for (const [a, b] of T.piles) for (let i = a - 30; i <= b + 14; i++) { const j = (i + 2 * T.N) % T.N; T.hi[j] = T.half - 2.6; T.lo[j] = 2.6 - T.half; }
     return (T.def.blocks || []).map(([bx, bz, rot, l = 8, w = 5]) => {
       const o = { type: 'block', x: bx * T.def.scale, z: bz * T.def.scale, rot, l, w, r: 0, fixed: true }, n = nearest(T, o.x, o.z, -1);
       const a = rot - Math.atan2(T.tz[n.i], T.tx[n.i]), ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a)), along = Math.round(ca * l / 2 + sa * w / 2), across = sa * l / 2 + ca * w / 2;
       o.seal = T.wall - CFG.carR - (Math.abs(n.lat) + across + CFG.carR) < 0.6; // entre él y el muro no cabe un coche
       for (let d = -along - 8; d <= along + 5; d++) { const j = (n.i + d + 2 * T.N) % T.N; if (n.lat > 0) T.hi[j] = Math.min(T.hi[j], n.lat - across - 2.1); else T.lo[j] = Math.max(T.lo[j], n.lat + across + 2.1); }
       return o;
-    }).concat((T.def.barrels || []).map(([x, z]) => ({ type: 'barrel', x, z, r: 0.6, vx: 0, vz: 0, spin: 0, tilt: 0, fixed: false })));
+    }).concat((T.def.barrels || []).map(([x, z]) => ({ type: 'barrel', x, z, r: 0.6, vx: 0, vz: 0, spin: 0, tilt: 0, fixed: false }))).concat((T.def.cones || []).map(([x, z]) => {
+      const n = nearest(T, x, z, -1); // y: altura sobre el suelo (base); roll: cuánto está tumbado
+      return { type: 'cone', x, z, r: 0.32, vx: 0, vz: 0, vy: 0, y: 0, base: n.d < wallAt(T, n) && !T.air[n.i] ? T.y[n.i] : 0, roll: 0, spin: 0, tilt: 0, fixed: false };
+    }));
   }
   // Choque de un coche (círculo) con un contenedor (caja girada)
   function hitBlock(race, c, o) {
@@ -231,6 +208,9 @@
       for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); y[m(i)] = 2 * C - C * t + 9 * t * (1 - t); air[m(i)] = 1; T.landAt[m(i)] = m(b); }
       for (let d = 0; d <= 14; d++) put(b + d, d < 6 ? C : C * (14 - d) / 8, d < 6 ? 2 : 1);
       T.piles.push([a, b]);
+      // el montón es justo del ancho de la calzada: el muro se estrecha hasta él y se vuelve a abrir después
+      const W = T.half + 0.3, open = Math.ceil((T.wall - W) / 0.2), A = a - 27, B = b + 14;
+      for (let i = A - open; i <= B + open; i++) { const j = m(i), w = W + 0.2 * Math.max(0, A - i, i - B); for (const [wl, lm] of [[T.wallP, T.limP], [T.wallM, T.limM]]) { wl[j] = Math.min(wl[j], w); lm[j] = Math.min(lm[j], w - CFG.carR); } }
     };
     if (def.jump) ramp(at[def.jump.from], at[def.jump.to], def.jump.land && at[def.jump.land]);
     if (def.stack) pile(at[def.stack.from], at[def.stack.to]);
@@ -261,14 +241,17 @@
     const N = T.N, gap = (a, b) => { const d = Math.abs(a - b) % N; return Math.min(d, N - d); }, need = [];
     T.badCross = [];
     for (const c of X) if (!jumps.some(j => gap(j, c[0]) < 9 || gap(j, c[1]) < 9)) need.push(c); // si se salta por encima no hace falta puente
+    // def.overAt: [x, z, dirección] del paso que se ha elegido a mano para ir por encima
+    const along = (i, a) => Math.abs(T.tx[i] * Math.cos(a) + T.tz[i] * Math.sin(a)), want = need.map(c => { const o = (T.def.overAt || []).find(q => Math.hypot(q[0] - T.x[c[0]], q[1] - T.z[c[0]]) < 14); return o ? along(c[0], o[2]) >= along(c[1], o[2]) ? 0 : 1 : -1; });
     const n = Math.min(need.length, 9); let best = [], cost = 1e9, bad = [];
     for (let mask = 0; mask < 1 << n; mask++) {
       let k = 0; const ups = [], b = [];
       for (let q = 0; q < n; q++) ups.push(need[q][(mask >> q) & 1]);
+      for (let q = 0; q < n; q++) if (want[q] >= 0 && want[q] !== ((mask >> q) & 1)) k += 1000;
       for (let q = 0; q < n; q++) { const low = need[q][1 - ((mask >> q) & 1)]; if (ups.some(u => gap(u, low) < 38)) { k += 10; b.push(need[q]); } if (gap(ups[q], 0) < 58) k += 4; if (jumps.some(j => gap(j, ups[q]) < 74)) k += 6; }
       if (k < cost) { cost = k; best = ups; bad = b; }
     }
-    T.badCross = bad; return best;
+    T.badCross = bad; T.ups = best; return best;
   }
   // ¿Pasa por aquí otro tramo del circuito (lejos en el recorrido) y más abajo, o al mismo nivel?
   function otherRoad(T, x, z, i, radius, height, same) {
@@ -338,7 +321,7 @@
       x: T.x[i] + T.nx[i] * lat, z: T.z[i] + T.nz[i] * lat, vx: 0, vz: 0,
       h: Math.atan2(T.tz[i], T.tx[i]), steer: 0, nitroBtn: false, nitroPrev: false,
       y: 0, charge: 0, nitroT: 0, drift: 0, drifting: false, off: false, idx: i, lap: 0, half: true,
-      finished: false, finishTime: 0, bot: true, skill: 1, lane: 0, laneT: 0, bump: 0, wall: 0, speed: 0,
+      finished: false, finishTime: 0, laps: [], bot: true, skill: 1, lane: 0, laneT: 0, bump: 0, wall: 0, speed: 0,
     }, opts || {});
   }
 
@@ -432,7 +415,7 @@
     // vueltas
     if (c.idx > T.N * 0.4 && c.idx < T.N * 0.6) c.half = true;
     if (prev > T.N * 0.85 && c.idx < T.N * 0.15) {
-      if (c.half) { c.lap++; c.half = false; if (c.lap > T.laps && !c.finished) { c.finished = true; c.finishTime = race.time; race.events.push({ t: 'finish', c }); } else if (c.lap > 1) race.events.push({ t: 'lap', c }); }
+      if (c.half) { c.lap++; c.half = false; if (c.lap > 1 && c.lap - 2 === c.laps.length && !c.finished) c.laps.push(race.time - c.laps.reduce((a, b) => a + b, 0)); /* tiempo de cada vuelta; la primera cuenta desde la salida */ if (c.lap > T.laps && !c.finished) { c.finished = true; c.finishTime = race.time; race.events.push({ t: 'finish', c }); } else if (c.lap > 1) race.events.push({ t: 'lap', c }); }
     } else if (prev < T.N * 0.15 && c.idx > T.N * 0.85) {
       if (c.lap > 0 && !c.finished) { c.lap--; c.half = true; }
     }
@@ -459,8 +442,8 @@
     for (const o of race.T.objects) {
       for (const c of cars) {
         if (o.type === 'block') { if (!c.remote && c.y < 2) hitBlock(race, c, o); continue; }
-        let dx = o.x - c.x, dz = o.z - c.z; const d = Math.hypot(dx, dz), m = R + o.r;
-        if (d < m && d > 1e-4 && c.y < 2) {
+        let dx = o.x - c.x, dz = o.z - c.z; const d = Math.hypot(dx, dz), m = R + o.r, cone = o.type === 'cone';
+        if (d < m && d > 1e-4 && (cone ? Math.abs(c.y - o.base) < 1.2 && o.y < 1 : c.y < 2)) {
           dx /= d; dz /= d;
           if (o.fixed) {
             if (c.remote) continue;
@@ -473,6 +456,10 @@
           } else {
             o.x += dx * (m - d); o.z += dz * (m - d);
             const sp = Math.hypot(c.vx, c.vz);
+            if (cone) { // sale despedido hacia delante y hacia el lado, dando vueltas; al coche casi no lo frena
+              if (sp > 2) { o.vx = c.vx * 1.15 + dx * sp * 0.35; o.vz = c.vz * 1.15 + dz * sp * 0.35; o.vy = 2 + sp * 0.22; o.spin = (race.rnd() - 0.5) * 24; o.tilt = 1; c.vx *= 0.99; c.vz *= 0.99; race.events.push({ t: 'cone', x: o.x, z: o.z }); }
+              continue;
+            }
             o.vx = c.vx * 1.25 + dx * 5; o.vz = c.vz * 1.25 + dz * 5; o.spin = (race.rnd() - 0.5) * 16; o.tilt = 1;
             c.vx *= 0.95; c.vz *= 0.95;
             if (sp > 4) race.events.push({ t: 'barrel', x: o.x, z: o.z });
@@ -486,12 +473,17 @@
     const T = race.T;
     for (const o of T.objects) {
       if (o.fixed) continue;
+      if (o.type === 'cone' && o.tilt) { // vuelo, botes y a rodar hasta quedarse tumbado
+        if (o.y > 0 || o.vy > 0) { o.vy -= 24 * dt; o.y += o.vy * dt; o.roll += 13 * dt; if (o.y <= 0) { o.y = 0; o.vy = o.vy < -3 ? -o.vy * 0.4 : 0; o.vx *= 0.7; o.vz *= 0.7; } }
+        else { const q = (Math.round(o.roll / Math.PI - 0.5) + 0.5) * Math.PI; o.roll += (q - o.roll) * Math.min(1, 12 * dt); o.vx *= Math.exp(-2 * dt); o.vz *= Math.exp(-2 * dt); }
+      }
       if (o.vx || o.vz) {
         o.x += o.vx * dt; o.z += o.vz * dt;
         const f = Math.exp(-1.6 * dt); o.vx *= f; o.vz *= f; o.spin *= f;
         if (Math.hypot(o.vx, o.vz) < 0.05) { o.vx = 0; o.vz = 0; }
-        const n = nearest(T, o.x, o.z, o.hint ?? -1); o.hint = n.i;
-        if (Math.abs(n.lat) > T.wall - o.r) { const s = Math.sign(n.lat); o.x -= T.nx[n.i] * s * (Math.abs(n.lat) - T.wall + o.r); o.z -= T.nz[n.i] * s * (Math.abs(n.lat) - T.wall + o.r); o.vx *= -0.3; o.vz *= -0.3; }
+        const n = nearest(T, o.x, o.z, o.hint ?? -1); o.hint = n.i; if (o.type === 'cone') o.base = n.d < wallAt(T, n) && !T.air[n.i] ? T.y[n.i] : 0;
+        const wl = wallAt(T, n);
+        if (Math.abs(n.lat) > wl - o.r) { const s = Math.sign(n.lat); o.x -= T.nx[n.i] * s * (Math.abs(n.lat) - wl + o.r); o.z -= T.nz[n.i] * s * (Math.abs(n.lat) - wl + o.r); o.vx *= -0.3; o.vz *= -0.3; }
       }
       o.rot = (o.rot || 0) + o.spin * dt;
     }
