@@ -5,6 +5,7 @@ Juego de carreras de derrapes con vista aérea. El coche acelera solo y se manej
 - Jugar: https://josut.github.io/Polvareda/
 - Online entre teléfonos: botón **Online**, crear sala y pasar el código de 4 letras (hasta 4 jugadores). La conexión es directa entre móviles (WebRTC con PeerJS).
 - **Campeonato**: 4, 6, 8 o 10 circuitos al azar; cada puesto da puntos y dinero para coches y mejoras, solo de ese campeonato.
+- **Cámara**: en la pausa se elige entre arriba, detrás, antena y dentro del coche.
 - Se puede instalar en el móvil: en Chrome, menú ⋮ → *Añadir a pantalla de inicio*.
 - El progreso se guarda en el propio teléfono.
 

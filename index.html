@@ -229,6 +229,9 @@ body.champ .noCh{display:none!important}
 #toast.up{bottom:auto;top:112px;width:max-content;max-width:78vw}
 @media(max-width:560px){.part{grid-template-columns:6.2em minmax(0,1fr) auto}.up{min-width:84px}}
 @media(prefers-reduced-motion:reduce){.pop,.shake{animation:none}}
+/* Vistas de cámara, en la pausa */
+#viewPick{margin-top:12px}#viewRow{margin-top:6px;gap:6px;flex-wrap:nowrap}#viewRow button{padding:10px 2px;min-width:0}#viewRow button[aria-pressed=true]{background:var(--acc)}
+body.low .tb:not(.on){background:rgba(20,22,30,.34)}
 </style>
 </head>
 <body>
@@ -299,6 +302,7 @@ body.champ .noCh{display:none!important}
   <div class="card" style="max-width:420px">
     <h2>Pausa</h2>
     <p class="muted" id="pauseTxt"></p>
+    <div id="viewPick"><b>Cámara</b><div class="row" id="viewRow"></div></div>
     <div class="row"><button class="pri" id="resume">Continuar</button></div>
     <div class="row"><button id="sndPause"></button><button id="restart">Reiniciar</button><button id="quit">Salir</button></div>
   </div>
@@ -353,6 +357,7 @@ body.champ .noCh{display:none!important}
 <script src="cars.js"></script>
 <script src="sounds.js"></script>
 <script src="engine.js"></script>
+<script src="vistas.js"></script>
 <script src="editor.js"></script>
 <script>
 {
@@ -1069,8 +1074,8 @@ function kartScenery(T, r, group) {
   // losas de hormigón con juntas
   const c = document.createElement('canvas'); c.width = c.height = 128; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, 128, 128); q.fillStyle = '#d5d7da'; q.fillRect(0, 0, 128, 2); q.fillRect(0, 0, 2, 128);
   const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(W / 12, D / 12);
-  const floor = lambert(THEMES.kart.floor); floor.map = tex; flat(W, D, cx, cz, 0.008, floor);
-  const wall = lambert(0xe6e8ea), band = lambert(0xff6a1a), H = 5;
+  const floor = lambert(THEMES.kart.floor); floor.map = tex; flat(W, D, cx, cz, -0.02, floor);
+  const wall = lambert(0xe6e8ea), band = lambert(0xff6a1a), H = 5; window.Vistas.hall(THREE, group, cx, cz, W, D, H);
   for (const [w, d, x, z] of [[W + 1, 0.8, cx, z0], [W + 1, 0.8, cx, z1], [0.8, D, x0, cz], [0.8, D, x1, cz]]) { block(w, H, d, x, H / 2, z, wall); block(w + 0.1, 0.7, d + 0.1, x, H - 0.9, z, band); }
   // rótulo pintado en el suelo de la isla central
   const t = document.createElement('canvas'); t.width = 512; t.height = 256; const g = t.getContext('2d'); g.fillStyle = '#23262c'; g.textAlign = 'center'; g.font = '900 104px Rubik, sans-serif'; g.fillText('KARTING', 256, 112); g.fillStyle = '#e2521a'; g.fillText('BURGOS', 256, 218);
@@ -1168,7 +1173,7 @@ function buildWorld(race, looks) {
   if (world) { scene.remove(world.group); disposeGroup(world.group); }
   const T = race.T, theme = THEMES[T.def.theme], group = new THREE.Group();
   scene.background = new THREE.Color(T.water.length ? 0x1d6f86 : theme.bg);
-  const ground = T.water.length ? harbour(T, theme, group) : new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), lambert(theme.ground)); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
+  const ground = T.water.length ? harbour(T, theme, group) : new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400, 28, 28), lambert(theme.ground)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; /* separado de la pista: a ras de suelo parpadeaban */ ground.receiveShadow = true; group.add(ground);
   containerPile(T, group); if (theme.tyres) tyreRuns(T);
   // las partes que pasan por encima de otro tramo van aparte, para hacerlas transparentes cuando vas por debajo
   const fade = [];
@@ -1180,7 +1185,7 @@ function buildWorld(race, looks) {
     if (theme.tyres) parts.push(kerbMesh(T, keep), ribbon(T, i => T.curv[i] * 28 - 1.9, i => T.curv[i] * 28 + 1.9, 0.023, 0x45484e, keep)); // goma en la trazada
     if (theme.race) parts.push(...gravel(T, theme.gravel, keep), kerbMesh(T, keep));
     group.add(...parts); const w = walls(T, theme, group, over); if (theme.tyres && !over) tyreWalls(T, theme, group);
-    if (over) for (const m of parts.concat(w)) { m.material.transparent = true; fade.push(m.material); }
+    if (over) for (const m of parts.concat(w)) { m.material.transparent = true; m.material.side = THREE.DoubleSide; fade.push(m.material); }
   }
   startGate(T, group); objectMeshes(T, group); if (theme === THEMES.circuit) mowGrass(ground); scatter(T, theme, S.rng(T.def.seed * 13 + 1), group);
   const fx = makeFx(group);
@@ -1304,6 +1309,10 @@ function startRace() {
   showBand('3<small>' + esc(race.T.def.name) + '</small>', 99);
 }
 function togglePause(force) { paused = force !== undefined ? force : !paused; $('pause').classList.toggle('hidden', !paused); $('restart').classList.toggle('hidden', net.racing || champOn); $('pauseTxt').textContent = champOn ? 'Si sales ahora, abandonas: cuentas como 4º en esta carrera.' : 'Si sales ahora, la carrera no cuenta.'; }
+// La cámara se elige en la pausa y se recuerda en el teléfono
+function viewUI() { $('viewRow').innerHTML = window.Vistas.list.map(([id, n]) => '<button data-v="' + id + '" aria-pressed="' + (window.Vistas.view === id) + '">' + n + '</button>').join(''); document.body.classList.toggle('low', window.Vistas.low()); }
+$('viewRow').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { window.Vistas.set(b.dataset.v); viewUI(); } };
+viewUI();
 $('pauseBtn').onclick = () => togglePause(true);
 $('resume').onclick = () => togglePause(false);
 $('restart').onclick = () => net.racing || champOn ? null : startRace();
@@ -1539,14 +1548,14 @@ function sceneryPieces(group, fx) {
 }
 const cullF = new THREE.Frustum(), cullM = new THREE.Matrix4();
 function cullScenery() {
-  const w = world, c = camera.position;
-  if (w.cullAt && w.cullAt.aspect === camera.aspect && Math.hypot(w.cullAt.x - c.x, w.cullAt.z - c.z) < 3) return;
-  w.cullAt = { x: c.x, z: c.z, aspect: camera.aspect };
+  const w = world, c = camera.position, low = w.yaw !== undefined, yaw = low ? Math.round(w.yaw * 12) : 99, far = low ? window.Vistas.FAR : 1e9;
+  if (w.cullAt && w.cullAt.aspect === camera.aspect && w.cullAt.yaw === yaw && w.cullAt.fov === camera.fov && Math.hypot(w.cullAt.x - c.x, w.cullAt.z - c.z) < 3) return;
+  w.cullAt = { x: c.x, z: c.z, aspect: camera.aspect, yaw, fov: camera.fov };
   camera.updateMatrixWorld(); cullF.setFromProjectionMatrix(cullM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const { o, at, mat, col } of w.pieces) {
     const M = o.instanceMatrix.array, C = col && o.instanceColor.array; let n = 0;
     for (let i = 0; i < at.length; i++) {
-      if (!cullF.intersectsSphere(at[i])) continue;
+      if (!cullF.intersectsSphere(at[i]) || low && at[i].center.distanceTo(c) > far + at[i].radius) continue;
       for (let k = 0; k < 16; k++) M[n * 16 + k] = mat[i * 16 + k];
       if (C) for (let k = 0; k < 3; k++) C[n * 3 + k] = col[i * 3 + k];
       n++;
@@ -1556,6 +1565,7 @@ function cullScenery() {
 }
 function updateCamera(dt) {
   const me = race.me, cam = world.cam;
+  if (window.Vistas.camera(THREE, renderer, scene, camera, sun, world, race, looks[race.cars.indexOf(me)].color, dt)) { cullScenery(); return; }
   const tx = me.x + me.vx * 0.42, tz = me.z + me.vz * 0.42, k = Math.min(1, dt * 3.5);
   cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k;
   const portrait = camera.aspect < 1, D = portrait ? 47 + (1 - camera.aspect) * 22 : 40, tilt = 57 * Math.PI / 180;
