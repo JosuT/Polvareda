@@ -77,7 +77,8 @@ h1,h2,.big{font-family:"Lilita One",Rubik,sans-serif;font-weight:400;letter-spac
 .tr svg{width:64px;height:48px;flex:none;border-radius:8px}
 .tr b{display:block}
 .tr small{color:var(--muted);font-size:13px}
-.actions{display:grid;grid-template-columns:auto auto 1fr;gap:8px}
+.actions{display:grid;grid-template-columns:auto auto auto 1fr;gap:8px}
+@media(max-width:560px){.actions{grid-template-columns:1fr 1.25fr 1fr}.actions .sec{padding:12px 4px}.actions .go{grid-column:1/-1}}
 #online .field{display:flex;gap:8px;margin-top:12px;align-items:center}
 #online input{flex:1;min-width:0;padding:12px;border-radius:12px;border:2px solid #454a5e;background:var(--card2);color:inherit;font:inherit;font-weight:700}
 #codeIn{text-transform:uppercase;letter-spacing:4px;text-align:center}
@@ -167,6 +168,27 @@ tr.laps td{padding-top:0;text-align:left;font-size:14px;font-weight:600;color:va
 #edTxt{width:100%;margin-top:12px;border-radius:12px;border:2px solid #454a5e;background:var(--card2);color:#fff;padding:10px;font:13px/1.4 monospace;word-break:break-all;user-select:text;-webkit-user-select:text}
 @media(orientation:landscape) and (max-height:619px){#edPanel{left:auto;top:0;width:330px;border-radius:18px 0 0 18px;overflow-y:auto;touch-action:pan-y}#edTop,#edZoom{margin-right:330px}#edTabs button{font-size:13px}}
 
+/* Campeonato */
+#champ{display:grid;align-content:end}
+#chWrap{width:min(820px,100%);margin:0 auto;display:grid;gap:10px}
+#chHead{display:flex;align-items:center;gap:10px}#chHead h1{font-size:clamp(24px,7vw,34px);line-height:1.1;flex:1}
+#chBack{padding:10px 16px;border-radius:12px;background:var(--panel);font-weight:800;min-height:44px}
+.chBox{background:var(--panel);border-radius:18px;padding:12px 14px}
+.chBox p{margin:0 0 10px}.chBox label{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:8px}.chBox input{width:22px;height:22px;accent-color:var(--acc)}
+.chLens{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.chLens button{padding:8px 4px;border-radius:14px;background:#3a3d4d;font:400 26px/1 "Lilita One";min-height:48px}.chLens button[aria-pressed=true]{background:var(--acc)}
+.chRow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.chT{flex:1 0 74px;border-radius:12px;background:var(--card2);padding:5px;text-align:center;font-size:12px;line-height:1.25;font-weight:700;border:3px solid transparent}
+.chT svg{width:100%;height:38px;display:block;border-radius:7px;margin-bottom:3px}.chT small{display:block;color:var(--muted);font-weight:700}.chT.now{border-color:var(--acc)}.chT.done svg{opacity:.45}.chT.win small{color:var(--acc2)}
+.chBox table{margin:0}.chBox td{padding:6px 5px}.chBox tr:last-child td{border:0}
+.chBox td i,#resTable td i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px}.chBox td small{color:var(--muted);font-weight:500}
+#chActs{display:grid;grid-template-columns:auto 1fr;gap:8px}
+#chActs .go{font-size:24px}
+#chQuit{justify-self:center;color:var(--muted);text-decoration:underline;min-height:40px;padding:0 12px}
+body.champ .noCh{display:none!important}
+@media(orientation:landscape) and (max-height:430px){#chWrap{gap:7px}#chHead h1{font-size:24px}#chBack{padding:6px 14px;min-height:38px}.chBox{padding:7px 12px}.chBox td{padding:3px 5px}#chActs .go,#chActs .sec{padding:7px 16px}.chCols{display:grid;grid-template-columns:1fr 1fr;gap:7px}.chRow{flex-wrap:wrap;align-content:start}.chT{flex-basis:60px;font-size:11px}.chT svg{height:26px}.chBox p{margin:0 0 5px}.chBox label{min-height:34px;margin-top:4px}#chWrap .go{padding:7px 16px;font-size:24px}#results{padding:8px}#results .card{padding:12px 18px}#results h2{font-size:26px}#results td{padding-top:5px;padding-bottom:5px}#results .rewards,#results .row{margin-top:8px}#results .rw{padding:4px 10px}#results .row button{padding:8px}#chQuit{position:absolute;right:12px;top:48px;min-height:38px}}
+@media not all and (orientation:landscape) and (max-height:430px){.chCols{display:grid;gap:10px}}
+
 /* Garaje */
 #garage{display:grid;grid-template-rows:auto 1fr auto;gap:10px}
 #gHead{display:flex;align-items:center;gap:10px}
@@ -213,10 +235,10 @@ tr.laps td{padding-top:0;text-align:left;font-size:14px;font-weight:600;color:va
 <canvas id="c"></canvas>
 
 <div id="bar" class="hidden">
-  <div class="pill" title="Liga y trofeos"><svg class="ico" viewBox="0 0 24 24"><path d="M6 3h12v3a6 6 0 0 1-12 0z" fill="#ffb800"/><path d="M4 4h3v2a3 3 0 0 1-3-2zm16 0h-3v2a3 3 0 0 0 3-2z" fill="#ffb800"/><rect x="10" y="11" width="4" height="5" fill="#e08e00"/><rect x="7" y="16" width="10" height="4" rx="1" fill="#8a5a3a"/></svg><span id="trophies">0</span><small id="league">Principiante</small></div>
+  <div class="pill noCh" title="Liga y trofeos"><svg class="ico" viewBox="0 0 24 24"><path d="M6 3h12v3a6 6 0 0 1-12 0z" fill="#ffb800"/><path d="M4 4h3v2a3 3 0 0 1-3-2zm16 0h-3v2a3 3 0 0 0 3-2z" fill="#ffb800"/><rect x="10" y="11" width="4" height="5" fill="#e08e00"/><rect x="7" y="16" width="10" height="4" rx="1" fill="#8a5a3a"/></svg><span id="trophies">0</span><small id="league">Principiante</small></div>
   <div class="sp"></div>
   <div class="pill" title="Monedas"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffb800"/><circle cx="12" cy="12" r="6" fill="#ffd34d"/><rect x="11" y="8" width="2" height="8" fill="#e08e00"/></svg><span id="coins">0</span></div>
-  <div class="pill" title="Llaves"><svg class="ico" viewBox="0 0 24 24"><circle cx="8" cy="12" r="5" fill="none" stroke="#7fd6ff" stroke-width="3"/><path d="M12 11h9v3h-2v3h-3v-3h-4z" fill="#7fd6ff"/></svg><span id="keys">0</span><small id="keyTimer"></small></div>
+  <div class="pill noCh" title="Llaves"><svg class="ico" viewBox="0 0 24 24"><circle cx="8" cy="12" r="5" fill="none" stroke="#7fd6ff" stroke-width="3"/><path d="M12 11h9v3h-2v3h-3v-3h-4z" fill="#7fd6ff"/></svg><span id="keys">0</span><small id="keyTimer"></small></div>
   <button id="sndBtn" aria-label="Sonido"></button>
   <button id="fsBtn" class="hidden" aria-label="Pantalla completa"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4"/></svg></button>
 </div>
@@ -230,20 +252,27 @@ tr.laps td{padding-top:0;text-align:left;font-size:14px;font-weight:600;color:va
   <div id="homeBottom">
     <div class="tracks" id="tracks"></div>
     <button class="sec hidden" id="editMine"></button>
-    <div class="actions"><button class="sec" id="toGarage">Garaje</button><button class="sec" id="toOnline">Online</button><button class="go" id="play">¡A correr!</button></div>
+    <div class="actions"><button class="sec" id="toGarage">Garaje</button><button class="sec" id="toChamp">Campeonato</button><button class="sec" id="toOnline">Online</button><button class="go" id="play">¡A correr!</button></div>
     <div class="slots" id="slots"></div>
   </div>
 </div>
 
+<div id="champ" class="screen hidden">
+  <div id="chWrap">
+    <div id="chHead"><button id="chBack">◀ Volver</button><h1 id="chH"></h1></div>
+    <div id="chBody" style="display:contents"></div>
+  </div>
+</div>
+
 <div id="garage" class="screen hidden">
-  <div id="gHead"><button id="gBack">◀ Volver</button><h1>Garaje</h1><button id="demoBtn" aria-pressed="false"></button></div>
+  <div id="gHead"><button id="gBack">◀ Volver</button><h1>Garaje</h1><button id="demoBtn" class="noCh" aria-pressed="false"></button></div>
   <div></div>
   <div style="display:grid;gap:10px">
     <div id="carList"></div>
     <div id="gPanel">
       <div id="gTitle"><b id="gName"></b><span class="muted" id="gInspo"></span></div>
       <div class="parts" id="gParts"></div>
-      <div class="paints" id="gPaints"></div>
+      <div class="paints noCh" id="gPaints"></div>
       <div id="gAct"></div>
       <details id="credits"><summary>Créditos</summary>
         <p>Motores: CryHam, de <a target="_blank" rel="noopener" href="https://github.com/stuntrally/stuntrally3">Stunt Rally</a> (<a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), hechos con un simulador; ikbenraar y sketchy.dog (CC BY 4.0), ninebilly, dudebrobrodude, editboy23 y Ears68 (CC0), de Freesound, en los cortes de DRIFTLINE.</p>
@@ -269,7 +298,7 @@ tr.laps td{padding-top:0;text-align:left;font-size:14px;font-weight:600;color:va
 <div id="pause" class="modal hidden">
   <div class="card" style="max-width:420px">
     <h2>Pausa</h2>
-    <p class="muted">Si sales ahora, la carrera no cuenta.</p>
+    <p class="muted" id="pauseTxt"></p>
     <div class="row"><button class="pri" id="resume">Continuar</button></div>
     <div class="row"><button id="sndPause"></button><button id="restart">Reiniciar</button><button id="quit">Salir</button></div>
   </div>
@@ -358,14 +387,14 @@ const COINS_POS = [150, 90, 55, 30], TROPHY_POS = [30, 18, 5, -10];
 const piecesNeeded = car => Math.max(10, Math.round(car.price / 150));
 const upCost = (car, lv) => Math.round(UP_COST[lv] * (1 + car.price / 8000) / 5) * 5;
 const league = t => { let i = 0; LEAGUES.forEach((l, k) => { if (t >= l.t) i = k; }); return i; };
-function effStats(carId) { const car = byId(carId), o = save.owned[carId] || { up: [0, 0, 0, 0, 0] }; return car.stats.map((v, i) => v + (o.up[i] || 0) * UP_STEP); }
+function effStats(carId) { const car = byId(carId), o = prof().owned[carId] || { up: [0, 0, 0, 0, 0] }; return car.stats.map((v, i) => v + (o.up[i] || 0) * UP_STEP); }
 
 // ---------- Guardado ----------
 // Se guarda en este navegador y, si estás identificado en Claude, también en tu cuenta (sirve entre dispositivos).
 const LS = 'polvareda.save.v1';
 function fresh() {
   return { v: 1, t: 0, coins: 300, keys: 3, trophies: 0, sel: 'chispa', track: Math.max(0, S.TRACKS.findIndex(t => t.id === 'oasis')), tl: 2, owned: { chispa: { up: [0, 0, 0, 0, 0], paint: -1, paints: [] } },
-    pieces: {}, chests: [null, null, null, null], best: {}, mine: [], races: 0, wins: 0, lastKey: Date.now() };
+    champ: null, pieces: {}, chests: [null, null, null, null], best: {}, mine: [], races: 0, wins: 0, lastKey: Date.now() };
 }
 // Circuitos del creador: en la partida van como códigos de texto y aquí se añaden al final de la lista de pistas
 const Maps = window.PolvMaps; Maps.install(S); const BUILTIN = S.TRACKS.length, OASIS = S.TRACKS.findIndex(t => t.id === 'oasis'); let mine = [];
@@ -381,12 +410,20 @@ function migrate(d) {
   for (const k in o.owned) { const c = o.owned[k]; c.up = Array.isArray(c.up) ? c.up.slice(0, 5).concat([0, 0, 0, 0, 0]).slice(0, 5) : [0, 0, 0, 0, 0]; if (typeof c.paint !== 'number') c.paint = -1; if (!Array.isArray(c.paints)) c.paints = []; }
   if (!o.owned[o.sel]) o.sel = Object.keys(o.owned)[0];
   if (!Array.isArray(o.chests) || o.chests.length !== 4) o.chests = [null, null, null, null];
+  o.champ = champFix(o.champ);
   loadMine(o);
   if (d.tl !== 2) { const n = o.nb || 6, i = S.TRACKS.findIndex(t => t.id === OLD_TRACKS[o.track]); o.track = o.track >= n ? o.track - n + BUILTIN : i < 0 ? OASIS : i; o.tl = 2; } // la lista de circuitos cambió
   else if (o.track >= o.nb) o.track += BUILTIN - o.nb;
   o.nb = BUILTIN;
   if (typeof o.track !== 'number' || !S.TRACKS[o.track]) o.track = OASIS;
   return o;
+}
+// Campeonato: partida aparte dentro de la partida. Mientras champOn, el garaje y el coche salen de save.champ y no de save.
+let champOn = false;
+const prof = () => champOn && save.champ ? save.champ : save;
+function champFix(c) {
+  const ok = c && typeof c === 'object' && Array.isArray(c.tracks) && c.tracks.length >= 4 && Array.isArray(c.hist) && c.hist.length <= c.tracks.length && Array.isArray(c.rivals) && c.rivals.length === 3 && c.owned && c.owned[c.sel];
+  return ok ? c : null;
 }
 let save;
 try { save = migrate(JSON.parse(localStorage.getItem(LS) || 'null')); } catch (e) { save = fresh(); }
@@ -403,7 +440,7 @@ function demoOn() {
   try { const last = localStorage.getItem(DEMO); if (last && save.owned[last]) save.sel = last; localStorage.setItem(DEMO, save.sel); } catch (e) {}
 }
 function demoOff() { if (!real) return; const d = save; save = real; real = null; keepFrom(d); loadMine(save); try { localStorage.removeItem(DEMO); } catch (e) {} }
-function keepFrom(d) { const r = real || save; r.mine = d.mine.slice(); r.track = d.track; r.nick = d.nick; for (const k in r.best) if (k.startsWith('mio-') && !(k in d.best)) delete r.best[k]; }
+function keepFrom(d) { const r = real || save; r.mine = d.mine.slice(); r.track = d.track; r.nick = d.nick; r.champ = d.champ; for (const k in r.best) if (k.startsWith('mio-') && !(k in d.best)) delete r.best[k]; }
 function persist() {
   if (real) { const d = save, r = real; try { localStorage.setItem(DEMO, d.sel); } catch (e) {} keepFrom(d); save = r; real = null; try { persist(); } finally { save = d; real = r; } return; }
   save.t = Date.now();
@@ -419,7 +456,7 @@ async function connectCloud() {
     const snap = await ref.get();
     if (snap.metadata && snap.metadata.fromCache) return; // sin respuesta real del servidor: no tocar nada
     remote.ref = ref;
-    if (snap.exists) { const r = snap.data(); if ((r.t || 0) > ((real || save).t || 0)) { const demo = !!real; if (demo) real = null; save = migrate(JSON.parse(JSON.stringify(r))); try { localStorage.setItem(LS, JSON.stringify(save)); } catch (e) {} if (demo) demoOn(); refreshUI(); toast('Partida cargada de tu cuenta'); } }
+    if (snap.exists) { const r = snap.data(); if ((r.t || 0) > ((real || save).t || 0)) { const demo = !!real; if (demo) real = null; save = migrate(JSON.parse(JSON.stringify(r))); try { localStorage.setItem(LS, JSON.stringify(save)); } catch (e) {} if (demo) demoOn(); if (champOn && !race) openChamp(); else refreshUI(); toast('Partida cargada de tu cuenta'); } }
     remote.ready = true;
     if (!snap.exists || (snap.data().t || 0) < ((real || save).t || 0)) persist();
   } catch (e) { /* sin nube: se queda en este navegador */ }
@@ -449,7 +486,7 @@ const THEMES = {
   kart: { ground: 0x2b2e34, floor: 0x9da1a6, shoulder: 0x50545a, road: 0x50545a, wallA: 0xf3f3ef, wallB: 0x1c1e23, leaf: [], trunk: 0x7a5234, rock: 0x8a8f94, smokeOff: 0xc4c7ca, bg: 0x2b2e34, side: 0x8b9097, tyres: true, line: 0.3 },
 };
 function lambert(c, flat) { return flat ? new THREE.MeshPhongMaterial({ color: c, flatShading: true, shininess: 0, specular: 0x000000 }) : new THREE.MeshLambertMaterial({ color: c }); }
-function carColor(id) { const o = save.owned[id]; const car = byId(id); return o && o.paint >= 0 ? PAINTS[o.paint] : car.color; }
+function carColor(id) { const o = prof().owned[id]; const car = byId(id); return o && o.paint >= 0 ? PAINTS[o.paint] : car.color; }
 
 // a y b: posición lateral de cada borde, fija o según la muestra
 function ribbon(T, a, b, y, color, keep) {
@@ -1254,40 +1291,42 @@ soundUI();
 
 let testDef = null; // circuito que se está probando desde el creador
 function startRace() {
-  const L = LEAGUES[league(save.trophies)];
-  const me = { id: save.sel, color: carColor(save.sel), params: window.Cars.physics(effStats(save.sel)) };
-  looks = [me, ...pickBots()];
+  const L = champOn ? { skill: champSkill() } : LEAGUES[league(save.trophies)], id = prof().sel;
+  const me = { id, color: carColor(id), params: window.Cars.physics(effStats(id)) };
+  looks = [me, ...(champOn ? champBots() : pickBots())];
   // los rivales corren cerca de tu nivel: un tercio de la diferencia real entre coches
-  looks.slice(1).forEach(b => { b.params.vMax = me.params.vMax + (b.params.vMax - me.params.vMax) * 0.35; });
-  race = S.newRace(testDef || save.track, 1, (Date.now() & 0xffff) + 1, { params: looks.map(l => l.params), botSkill: [0.965, 0.95, 0.935].map(v => v + L.skill) });
+  looks.slice(1).forEach(b => { b.params.vMax = me.params.vMax + (b.params.vMax - me.params.vMax) * (champOn ? CH.gap : 0.35); });
+  race = S.newRace(champOn ? champTrack() : testDef || save.track, 1, (Date.now() & 0xffff) + 1, { params: looks.map(l => l.params), botSkill: [0.965, 0.95, 0.935].map(v => v + L.skill) });
   race.me = race.cars.find(c => !c.bot); net.racing = false; startEngines();
   buildWorld(race, looks);
-  vis(['home', 'garage', 'results', 'pause', 'bar', 'chestModal'], false); vis(['hud', 'touch'], true);
+  vis(['home', 'champ', 'garage', 'results', 'pause', 'bar', 'chestModal'], false); vis(['hud', 'touch'], true);
   paused = false; finishShown = 0; lastCount = ''; raceOver = false;
   showBand('3<small>' + esc(race.T.def.name) + '</small>', 99);
 }
-function togglePause(force) { paused = force !== undefined ? force : !paused; $('pause').classList.toggle('hidden', !paused); $('restart').classList.toggle('hidden', net.racing); }
+function togglePause(force) { paused = force !== undefined ? force : !paused; $('pause').classList.toggle('hidden', !paused); $('restart').classList.toggle('hidden', net.racing || champOn); $('pauseTxt').textContent = champOn ? 'Si sales ahora, abandonas: cuentas como 4º en esta carrera.' : 'Si sales ahora, la carrera no cuenta.'; }
 $('pauseBtn').onclick = () => togglePause(true);
 $('resume').onclick = () => togglePause(false);
-$('restart').onclick = () => net.racing ? null : startRace();
+$('restart').onclick = () => net.racing || champOn ? null : startRace();
 // Botón Atrás en la app de Android: devuelve true si el juego lo ha usado
 window.polvaBack = () => {
   const open = id => $(id) && !$(id).classList.contains('hidden');
   if (race && !raceOver) { togglePause(!paused); return true; }
   const ed = $('edBack'); if (ed && ed.offsetParent) { ed.click(); return true; }
-  if (open('garage')) { goHome(); return true; }
+  if (open('garage')) { $('gBack').click(); return true; }
+  if (open('champ')) { goHome(); return true; }
+  if (champOn && raceOver) { openChamp(); return true; }
   if (!race && open('online') && !net.room) { goHome(); return true; }
   return !!(race || net.room);
 };
-$('quit').onclick = () => net.racing ? backToLobby() : goHome();
+$('quit').onclick = () => net.racing ? backToLobby() : champOn ? champRetire() : goHome();
 $('again').onclick = () => net.racing ? backToLobby() : startRace();
-$('resOk').onclick = () => { if (net.racing) leaveRoom(); goHome(); };
+$('resOk').onclick = () => { if (champOn) { openChamp(); return; } if (net.racing) leaveRoom(); goHome(); };
 
 function goHome() {
-  window.Engine.stop();
+  window.Engine.stop(); champOn = false; document.body.classList.remove('champ');
   if (testDef) { testDef = null; race = null; paused = raceOver = false; vis(['hud', 'touch', 'pause', 'results', 'band'], false); editor.back(); return; }
   race = null; paused = false; raceOver = false;
-  vis(['hud', 'touch', 'pause', 'results', 'band', 'garage', 'chestModal'], false); vis(['home', 'bar'], true);
+  vis(['hud', 'touch', 'pause', 'results', 'band', 'garage', 'champ', 'chestModal'], false); vis(['home', 'bar'], true);
   refreshUI();
 }
 
@@ -1317,6 +1356,8 @@ function showResults() {
   raceOver = true;
   const res = S.results(race), me = race.me;
   const myPos = res.findIndex(r => r.c === me) + 1;
+  $('again').classList.toggle('hidden', champOn);
+  if (champOn) { champResults(res, myPos); return; }
   const g = testDef || real ? { out: [], rec: false } : net.racing ? grantOnline(myPos) : grantRace(myPos, me.finishTime);
   $('resTitle').textContent = myPos === 1 ? '¡Has ganado!' : 'Has quedado ' + myPos + 'º';
   $('rec').textContent = testDef || real ? 'Prueba: no da premios. Tu tiempo: ' + fmt(me.finishTime) : (g.rec ? 'Nuevo récord en ' : 'Récord en ') + race.T.def.name + ': ' + fmt(save.best[race.T.def.id]) + (g.newLeague ? ' · ¡Subes a la liga ' + g.newLeague + '!' : '');
@@ -1328,12 +1369,109 @@ function showResults() {
   vis(['hud', 'touch', 'band'], false); vis(['results'], true);
 }
 
+// ---------- Campeonato ----------
+// 4 circuitos o más al azar. Cada puesto da puntos y dinero; el dinero es solo del campeonato y se gasta en coches y mejoras.
+// Los rivales cobran igual que tú y también mejoran de coche.
+const CH = { lens: [4, 6, 8, 10], pts: [10, 7, 4, 2], coins: [1200, 900, 650, 450], grow: 0.15, gap: 0.5 };
+const CH_NAMES = ['Nerea', 'Iker', 'Vega', 'Bruno', 'Alma', 'Leo', 'Uxue', 'Hugo', 'Carmen', 'Dani'], CH_COLORS = ['#3f7fe0', '#2e8b57', '#9a4fd0'];
+let chLen = 4, chMine = false;
+const chDot = c => '<i style="background:' + c + '"></i>';
+const chCoins = (pos, i) => Math.round(CH.coins[pos - 1] * (1 + CH.grow * i) / 10) * 10;
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const chDef = id => S.TRACKS.find(t => t.id === id);
+function champNew(n, own) {
+  const ids = S.TRACKS.slice(0, own ? S.TRACKS.length : BUILTIN).map(t => t.id), tracks = [];
+  // no se repite ninguno hasta que han salido todos, y nunca dos veces seguidas
+  while (tracks.length < n) { const bag = shuffle(ids.slice()); if (bag[0] === tracks[tracks.length - 1]) bag.push(bag.shift()); tracks.push(...bag); }
+  tracks.length = n;
+  const names = shuffle(CH_NAMES.slice());
+  save.champ = { coins: 0, pts: 0, sel: 'chispa', owned: { chispa: { up: [0, 0, 0, 0, 0], paint: -1, paints: [] } }, pieces: {}, tracks, hist: [],
+    rivals: CH_COLORS.map((color, i) => ({ name: names[i], color, car: ['mariquita', 'chispa', 'mariquita'][i], won: 0, pts: 0 })) };
+  persist();
+}
+function champTrack() {
+  const c = save.champ, i = c.hist.length; if (!chDef(c.tracks[i])) { c.tracks[i] = S.TRACKS[Math.floor(Math.random() * BUILTIN)].id; persist(); } // era un circuito propio ya borrado
+  return S.TRACKS.indexOf(chDef(c.tracks[i]));
+}
+const champSkill = () => 0.02 * save.champ.hist.length / save.champ.tracks.length;
+function champBots() {
+  return save.champ.rivals.map(r => {
+    const car = byId(r.car), bonus = Math.min(20, Math.max(0, r.won - car.price) / 300); // lo que no gastó en el coche, en mejoras
+    return { id: r.car, color: r.color, name: r.name, params: window.Cars.physics(car.stats.map(v => v + bonus)) };
+  });
+}
+// order: índices en la carrera (0 = tú, 1-3 = rivales) del primero al último
+function champGrant(order) {
+  const c = save.champ, i = c.hist.length, mine = order.indexOf(0) + 1, won = chCoins(mine, i);
+  order.forEach((k, p) => {
+    if (!k) return; const r = c.rivals[k - 1]; r.pts += CH.pts[p]; r.won += chCoins(p + 1, i);
+    const buy = CARS.filter(q => q.price <= r.won * 0.7).sort((a, b) => b.price - a.price)[0]; if (buy && buy.price > byId(r.car).price) r.car = buy.id;
+  });
+  c.pts += CH.pts[mine - 1]; c.coins += won; c.hist.push(mine);
+  return won;
+}
+const champOver = c => c.hist.length >= c.tracks.length;
+// a igualdad de puntos va delante quien acabó mejor la última carrera
+function champRank() {
+  const c = save.champ;
+  return [{ me: true, name: 'Tú', color: carColor(c.sel), car: c.sel, pts: c.pts, last: c.last ? c.last.indexOf(0) : 0 }, ...c.rivals.map((r, i) => ({ name: r.name, color: r.color, car: r.car, pts: r.pts, last: c.last ? c.last.indexOf(i + 1) : i + 1 }))].sort((a, b) => b.pts - a.pts || a.last - b.last);
+}
+function champFinish(order) { const won = champGrant(order); save.champ.last = order; persist(); return won; }
+function champResults(res, pos) {
+  const c = save.champ, tid = race.T.def.id, t = race.me.finishTime, rec = !real && (!save.best[tid] || t < save.best[tid]);
+  if (rec) save.best[tid] = t;
+  const n = c.hist.length + 1, won = champFinish(res.map(r => race.cars.indexOf(r.c)));
+  $('resTitle').textContent = pos === 1 ? '¡Has ganado!' : 'Has quedado ' + pos + 'º';
+  $('rec').textContent = 'Campeonato, carrera ' + n + ' de ' + c.tracks.length + (rec ? ' · Nuevo récord en ' + race.T.def.name : '');
+  renderResTable();
+  $('resRewards').innerHTML = '<div class="rw pop">' + ICO.trophy + '+' + CH.pts[pos - 1] + ' puntos</div><div class="rw pop">' + ICO.coin + '+' + won + '</div>';
+  vis(['hud', 'touch', 'band'], false); vis(['results'], true);
+}
+function champRetire() {
+  const rest = S.ranking(race).filter(c => c !== race.me).map(c => race.cars.indexOf(c));
+  champFinish([...rest, 0]); openChamp(); toast('Carrera abandonada: 4º');
+}
+function openChamp() {
+  window.Engine.stop(); race = null; paused = raceOver = false; champOn = true; document.body.classList.add('champ');
+  vis(['hud', 'touch', 'pause', 'results', 'band', 'garage', 'home', 'chestModal'], false); vis(['champ', 'bar'], true);
+  renderChamp(); refreshBar(); if (save.champ) setShowCar(save.champ.sel, carColor(save.champ.sel)); else setShowCar('chispa', byId('chispa').color); $('champ').scrollTop = 0;
+}
+function renderChamp() {
+  const c = save.champ;
+  if (!c) {
+    $('chH').textContent = 'Campeonato';
+    $('chBody').innerHTML = '<div class="chBox"><p>Empiezas con el <b>Chispa</b> y sin dinero. Según cómo acabes cada carrera ganas puntos y dinero para comprar coches y mejoras. Gana quien más puntos sume al final.</p><p class="muted">Tu partida normal no cambia: este dinero y estos coches son solo del campeonato.</p><b>¿Cuántas carreras?</b><div class="chLens" style="margin-top:6px">' +
+      CH.lens.map(n => '<button data-n="' + n + '" aria-pressed="' + (chLen === n) + '">' + n + '</button>').join('') + '</div>' + (mine.length ? '<label><input type="checkbox" id="chOwn"' + (chMine ? ' checked' : '') + '>Incluir también mis circuitos</label>' : '') + '</div><button class="go" data-a="new">Empezar campeonato</button>';
+    return;
+  }
+  const over = champOver(c), i = c.hist.length, rank = champRank(), pos = rank.findIndex(r => r.me) + 1, next = over ? null : S.TRACKS[champTrack()];
+  $('chH').textContent = over ? (pos === 1 ? '¡Campeón!' : 'Final: ' + pos + 'º puesto') : 'Carrera ' + (i + 1) + ' de ' + c.tracks.length;
+  const tracks = c.tracks.map((id, k) => { const t = chDef(id), h = c.hist[k]; return '<div class="chT' + (h ? ' done' : '') + (h === 1 ? ' win' : '') + (k === i ? ' now' : '') + '">' + (t ? svgOf(t) : '') + (t ? esc(t.name) : 'Borrado') + '<small>' + (h ? h + 'º' : k === i ? 'Ahora' : '·') + '</small></div>'; }).join('');
+  const table = rank.map((r, k) => '<tr class="' + (r.me ? 'me' : '') + '"><td>' + (k + 1) + 'º</td><td>' + chDot(r.color) + r.name + ' <small>' + byId(r.car).name + '</small></td><td>' + r.pts + ' pts</td></tr>').join('');
+  $('chBody').innerHTML = '<div class="chCols"><div class="chRow">' + tracks + '</div><div class="chBox"><table>' + table + '</table></div></div>' +
+    (over ? '<button class="go" data-a="again">Nuevo campeonato</button>'
+      : '<div id="chActs"><button class="sec" data-a="garage">Coches y mejoras</button><button class="go" data-a="race">Correr en ' + esc(next.name) + '</button></div><button id="chQuit" data-a="drop">Dejar el campeonato</button>');
+  const now = $('chBody').querySelector('.chT.now'); if (now) now.parentNode.scrollLeft = now.offsetLeft - now.parentNode.offsetLeft - 80;
+}
+let dropT = 0;
+$('toChamp').onclick = openChamp; $('chBack').onclick = () => goHome();
+$('chBody').addEventListener('change', e => { if (e.target.id === 'chOwn') chMine = e.target.checked; });
+$('chBody').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
+  if (b.dataset.n) { chLen = +b.dataset.n; renderChamp(); }
+  else if (a === 'new') { champNew(chLen, chMine); openChamp(); }
+  else if (a === 'again') { save.champ = null; persist(); openChamp(); }
+  else if (a === 'garage') openGarage();
+  else if (a === 'race') { if (matchMedia('(pointer: coarse)').matches) goFull(); testDef = null; startRace(); }
+  else if (a === 'drop') { if (Date.now() - dropT < 4000) { dropT = 0; save.champ = null; persist(); openChamp(); } else { dropT = Date.now(); b.textContent = 'Toca otra vez para borrarlo'; } }
+});
+
 function renderResTable() {
   const res = S.results(race), me = race.me, best = r => Math.min(...r.c.laps.map(r2)), top = Math.min(...res.map(best));
   // en línea, debajo de cada jugador: su vuelta más rápida y la media de sus vueltas (cada teléfono mide y manda las suyas)
   const lapRow = r => { if (!net.racing) return ''; const l = r.c.laps, n = l.length, c = r.c === me ? 'me ' : ''; return '<tr class="' + c + 'laps"><td></td><td colspan="2">' + (n ? '<span' + (best(r) === top ? ' class="top"' : '') + '>' + (best(r) === top ? '⚡ ' : '') + 'Mejor vuelta <b>' + fmt(best(r)) + '</b></span><span>Media <b>' + fmt(l.reduce((a, b) => a + b, 0) / n) + '</b></span>' : 'Sin vueltas completas') + '</td></tr>'; };
   $('resTable').innerHTML = res.map((r, i) => {
-    const ci = race.cars.indexOf(r.c), name = r.c === me ? 'Tú' : r.c.bot ? byId(looks[ci].id).name : esc(looks[ci].nick || 'Jugador') + (r.c.gone ? ' (se fue)' : '');
+    const ci = race.cars.indexOf(r.c), name = r.c === me ? 'Tú' : r.c.bot ? (champOn ? chDot(looks[ci].color) + looks[ci].name : byId(looks[ci].id).name) : esc(looks[ci].nick || 'Jugador') + (r.c.gone ? ' (se fue)' : '');
     const t = r.c.remote && !r.c.finished ? 'en carrera' : (r.est ? '≈ ' : '') + fmt(r.time);
     return '<tr class="' + (r.c === me ? 'me' : '') + '"><td>' + (i + 1) + 'º</td><td>' + name + '</td><td>' + t + '</td></tr>' + lapRow(r);
   }).join('');
@@ -1501,19 +1639,19 @@ function revealChest(i) {
 let gSel = save.sel;
 function renderCarList() {
   $('carList').innerHTML = CARS.map(c => {
-    const own = !!save.owned[c.id], pc = save.pieces[c.id] || 0, need = piecesNeeded(c);
-    const tag = own ? (save.sel === c.id ? '<span class="tag">En uso</span>' : '') : (pc >= need ? '<span class="tag">¡Listo!</span>' : '');
+    const own = !!prof().owned[c.id], pc = prof().pieces[c.id] || 0, need = piecesNeeded(c);
+    const tag = own ? (prof().sel === c.id ? '<span class="tag">En uso</span>' : '') : (pc >= need ? '<span class="tag">¡Listo!</span>' : '');
     return '<button class="ci' + (own ? '' : ' locked') + '" data-id="' + c.id + '" aria-pressed="' + (gSel === c.id) + '"><img alt="" src="' + carIcon(c.id, own ? carColor(c.id) : c.color) + '">' + c.name + tag + '</button>';
   }).join('');
 }
 function renderGarage() {
-  const car = byId(gSel), own = save.owned[gSel], st = car.stats, ef = own ? effStats(gSel) : st;
+  const car = byId(gSel), own = prof().owned[gSel], st = car.stats, ef = own ? effStats(gSel) : st;
   setShowCar(gSel, own ? carColor(gSel) : car.color);
   $('gName').textContent = car.name; $('gInspo').textContent = car.inspo;
   $('gParts').innerHTML = STAT_NAMES.map((n, i) => {
     const lv = own ? own.up[i] : 0, cost = lv < UP_MAX ? upCost(car, lv) : 0;
     const base = Math.min(100, st[i]), extra = Math.min(120, ef[i]) - base;
-    const btn = !own ? '' : lv >= UP_MAX ? '<button class="up" disabled>Máximo</button>' : '<button class="up" data-p="' + i + '"' + (save.coins < cost ? ' disabled' : '') + '>' + ICO.coin + cost + '</button>';
+    const btn = !own ? '' : lv >= UP_MAX ? '<button class="up" disabled>Máximo</button>' : '<button class="up" data-p="' + i + '"' + (prof().coins < cost ? ' disabled' : '') + '>' + ICO.coin + cost + '</button>';
     return '<div class="part"><div><b>' + n + '</b><div class="muted" style="font-size:12px">' + PART_NAMES[i] + '</div></div><div><div class="bar"><i style="width:' + (base / 1.2) + '%"></i><i style="width:' + (extra / 1.2) + '%"></i></div><div class="lv">' + [0, 1, 2, 3, 4].map(k => '<span class="' + (k < lv ? 'on' : '') + '"></span>').join('') + '</div></div><div>' + btn + '</div></div>';
   }).join('');
   if (own) {
@@ -1521,35 +1659,35 @@ function renderGarage() {
       PAINTS.map((c, i) => '<button class="pt' + (own.paints.includes(i) ? '' : ' lock') + '" data-c="' + i + '" style="background:' + c + '" aria-label="Pintura ' + (i + 1) + '" aria-pressed="' + (own.paint === i) + '"></button>').join('');
   } else $('gPaints').innerHTML = '';
   let act = '';
-  if (own) act = save.sel === gSel ? '<button disabled style="background:#3a3d4d">Es tu coche</button>' : '<button data-a="use" style="background:var(--acc)">Usar este coche</button>';
+  if (own) act = prof().sel === gSel ? '<button disabled style="background:#3a3d4d">Es tu coche</button>' : '<button data-a="use" style="background:var(--acc)">Usar este coche</button>';
   else {
-    const pc = save.pieces[gSel] || 0, need = piecesNeeded(car);
-    act = '<div style="flex:1 1 100%"><div class="muted" style="font-size:14px">Piezas: ' + Math.min(pc, need) + '/' + need + ' (salen en los cofres)</div><div class="prog"><i style="width:' + Math.min(100, pc / need * 100) + '%"></i></div></div>';
-    act += '<button data-a="build" style="background:#7b4dd6"' + (pc >= need ? '' : ' disabled') + '>Montar con piezas</button>';
-    act += '<button data-a="buy" style="background:#2f8f4e"' + (save.coins >= car.price ? '' : ' disabled') + '>Comprar: ' + car.price + ' monedas</button>';
+    const pc = prof().pieces[gSel] || 0, need = piecesNeeded(car);
+    if (!champOn) act = '<div style="flex:1 1 100%"><div class="muted" style="font-size:14px">Piezas: ' + Math.min(pc, need) + '/' + need + ' (salen en los cofres)</div><div class="prog"><i style="width:' + Math.min(100, pc / need * 100) + '%"></i></div></div>';
+    if (!champOn) act += '<button data-a="build" style="background:#7b4dd6"' + (pc >= need ? '' : ' disabled') + '>Montar con piezas</button>';
+    act += '<button data-a="buy" style="background:#2f8f4e"' + (prof().coins >= car.price ? '' : ' disabled') + '>Comprar: ' + car.price + ' monedas</button>';
   }
   $('gAct').innerHTML = act;
 }
 $('carList').addEventListener('click', e => { const b = e.target.closest('.ci'); if (!b) return; gSel = b.dataset.id; renderCarList(); renderGarage(); window.Engine.preview(gSel); });
 $('gParts').addEventListener('click', e => {
-  const b = e.target.closest('.up[data-p]'); if (!b || b.disabled) return; const i = +b.dataset.p, car = byId(gSel), own = save.owned[gSel];
-  const cost = upCost(car, own.up[i]); if (save.coins < cost || own.up[i] >= UP_MAX) return;
-  save.coins -= cost; own.up[i]++; persist(); refreshBar(); renderGarage(); toast(PART_NAMES[i] + ' mejorado a nivel ' + own.up[i]);
+  const b = e.target.closest('.up[data-p]'); if (!b || b.disabled) return; const i = +b.dataset.p, car = byId(gSel), own = prof().owned[gSel];
+  const cost = upCost(car, own.up[i]); if (prof().coins < cost || own.up[i] >= UP_MAX) return;
+  prof().coins -= cost; own.up[i]++; persist(); refreshBar(); renderGarage(); toast(PART_NAMES[i] + ' mejorado a nivel ' + own.up[i]);
 });
 $('gPaints').addEventListener('click', e => {
-  const b = e.target.closest('.pt'); if (!b) return; const c = +b.dataset.c, own = save.owned[gSel];
-  if (c >= 0 && !own.paints.includes(c)) { if (save.coins < PAINT_COST) { toast('Te faltan monedas para esta pintura'); return; } save.coins -= PAINT_COST; own.paints.push(c); toast('Pintura comprada'); }
+  const b = e.target.closest('.pt'); if (!b) return; const c = +b.dataset.c, own = prof().owned[gSel];
+  if (c >= 0 && !own.paints.includes(c)) { if (prof().coins < PAINT_COST) { toast('Te faltan monedas para esta pintura'); return; } prof().coins -= PAINT_COST; own.paints.push(c); toast('Pintura comprada'); }
   own.paint = c; persist(); refreshBar(); renderCarList(); renderGarage();
 });
 $('gAct').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const a = b.dataset.a, car = byId(gSel);
-  if (a === 'use') { save.sel = gSel; persist(); toast(car.name + ' listo para correr'); }
-  if (a === 'buy' && save.coins >= car.price) { save.coins -= car.price; save.owned[gSel] = { up: [0, 0, 0, 0, 0], paint: -1, paints: [] }; save.sel = gSel; persist(); toast('¡' + car.name + ' es tuyo!'); }
-  if (a === 'build' && (save.pieces[gSel] || 0) >= piecesNeeded(car)) { save.pieces[gSel] -= piecesNeeded(car); save.owned[gSel] = { up: [0, 0, 0, 0, 0], paint: -1, paints: [] }; save.sel = gSel; persist(); toast('¡Has montado el ' + car.name + '!'); }
+  if (a === 'use') { prof().sel = gSel; persist(); toast(car.name + ' listo para correr'); }
+  if (a === 'buy' && prof().coins >= car.price) { prof().coins -= car.price; prof().owned[gSel] = { up: [0, 0, 0, 0, 0], paint: -1, paints: [] }; prof().sel = gSel; persist(); toast('¡' + car.name + ' es tuyo!'); }
+  if (a === 'build' && !champOn && (prof().pieces[gSel] || 0) >= piecesNeeded(car)) { prof().pieces[gSel] -= piecesNeeded(car); prof().owned[gSel] = { up: [0, 0, 0, 0, 0], paint: -1, paints: [] }; prof().sel = gSel; persist(); toast('¡Has montado el ' + car.name + '!'); }
   refreshBar(); renderCarList(); renderGarage();
 });
-function openGarage() { gSel = save.sel; vis(['home'], false); vis(['garage'], true); renderCarList(); renderGarage(); const el = $('carList').querySelector('[aria-pressed=true]'); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' }); }
-$('toGarage').onclick = openGarage; $('carTag').onclick = openGarage; $('gBack').onclick = goHome;
+function openGarage() { gSel = prof().sel; vis(['home', 'champ'], false); vis(['garage'], true); renderCarList(); renderGarage(); const el = $('carList').querySelector('[aria-pressed=true]'); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+$('toGarage').onclick = openGarage; $('carTag').onclick = openGarage; $('gBack').onclick = () => champOn ? openChamp() : goHome();
 
 // ---------- Inicio ----------
 const svgW = T => Math.min(17, T.w * 1.3);
@@ -1609,15 +1747,15 @@ $('play').onclick = () => { if (matchMedia('(pointer: coarse)').matches) goFull(
 
 function refreshBar() {
   tickFreeKeys();
-  $('coins').textContent = save.coins; $('keys').textContent = save.keys; $('trophies').textContent = save.trophies;
+  $('coins').textContent = champOn && !save.champ ? 0 : prof().coins; $('keys').textContent = save.keys; $('trophies').textContent = save.trophies;
   $('league').textContent = LEAGUES[league(save.trophies)].n;
   $('keyTimer').textContent = save.keys >= FREE_KEY_CAP ? '' : '+1 en ' + dur(save.lastKey + FREE_KEY_MS - Date.now());
 }
 function refreshUI() {
   $('demoChip').classList.toggle('hidden', !real); $('demoBtn').setAttribute('aria-pressed', !!real); $('demoBtn').textContent = real ? 'Salir de prueba' : 'Probar todos';
   refreshBar(); renderTracks(); renderSlots();
-  const car = byId(save.sel); $('carName').textContent = car.name; $('carInspo').textContent = car.inspo;
-  if (!$('garage').classList.contains('hidden')) { renderCarList(); renderGarage(); } else setShowCar(save.sel, carColor(save.sel));
+  const car = byId(prof().sel); $('carName').textContent = car.name; $('carInspo').textContent = car.inspo;
+  if (!$('garage').classList.contains('hidden')) { renderCarList(); renderGarage(); } else setShowCar(prof().sel, carColor(prof().sel));
 }
 function setDemo(on) {
   if (on) demoOn(); else demoOff(); gSel = save.sel; refreshUI(); if (!$('garage').classList.contains('hidden')) setShowCar(gSel, carColor(gSel));
@@ -1805,7 +1943,7 @@ function backToLobby() {
   race = null; paused = false; raceOver = false;
   if (net.room) net.room.presence({ rs: null }).catch(() => {});
   net.racing = false;
-  vis(['hud', 'touch', 'pause', 'results', 'band', 'garage', 'chestModal'], false); vis(['home', 'bar'], true);
+  vis(['hud', 'touch', 'pause', 'results', 'band', 'garage', 'champ', 'chestModal'], false); vis(['home', 'bar'], true);
   refreshUI(); openOnline();
 }
 $('toOnline').onclick = openOnline;
