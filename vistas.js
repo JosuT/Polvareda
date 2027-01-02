@@ -41,7 +41,8 @@
   // back: metros del juego por detrás del centro del coche; up: altura; fov vertical en vertical y en horizontal
   const V = { antena: { back: 0.1, up: 2.4, look: 9, aim: 1.75, near: 0.3, tall: 82, wide: 62, lag: 11, slip: 0.3 }, detras: { back: 6.2, up: 3.7, look: 7, aim: 1.1, near: 0.3, tall: 74, wide: 56, lag: 6, slip: 0.55 }, dentro: { look: 9, aim: 1.05, near: 0.14, tall: 78, wide: 60, lag: 13, slip: 0.2 } };
   const wrap = d => Math.atan2(Math.sin(d), Math.cos(d));
-  let view = 'arriba'; try { const v = localStorage.getItem('polvareda.vista'); if (VIEWS.includes(v)) view = v; } catch (e) {}
+  // 'vista2': en la 1.12 la cámara inicial pasó a ser la de dentro, también para quien tenía otra guardada
+  let view = 'dentro'; try { const v = localStorage.getItem('polvareda.vista2'); if (VIEWS.includes(v)) view = v; } catch (e) {}
 
   // Cielo y horizonte para las vistas a ras de suelo: [arriba, horizonte, montes lejanos, montes cercanos]
   const SKY = { green: [0x3f8fd8, 0xcfe3ee, 0x9fbccb, 0x7fa58a], sand: [0x4a9ad6, 0xf3dfc3, 0xdcb995, 0xc99a6c], port: [0x4d94c8, 0xd5e3e8, 0xa9c0cc, 0x8ea7b4] };
@@ -65,7 +66,7 @@
 
   const api = G.Vistas = { list: VIEWS.map(id => [id, NAMES[id]]), FAR: 210,
     get view() { return view; }, low: () => view !== 'arriba',
-    set(v) { if (!VIEWS.includes(v)) return; view = v; try { localStorage.setItem('polvareda.vista', v); } catch (e) {} },
+    set(v) { if (!VIEWS.includes(v)) return; view = v; try { localStorage.setItem('polvareda.vista2', v); } catch (e) {} },
     hall, cockpit,
     // Devuelve true si se ha encargado de la cámara
     camera(THREE, renderer, scene, camera, sun, world, race, color, dt) {
